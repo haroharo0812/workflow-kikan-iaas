@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ワークフロー型基幹システム Azure IaaS インフラ構成図</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --ink:#1c2430; --sub:#5b6675; --line:#d3dae4;
+  --az:#0f6cbd; --az-bg:#eaf3fb; --sec:#a4262c; --sec-bg:#fdeeee;
+  --bk:#0b6a45; --bk-bg:#eaf6f0; --on:#5b6470; --on-bg:#eef0f3;
+  --wa:#8a6116; --wa-bg:#fdf5e4;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI","Yu Gothic UI","Meiryo",system-ui,sans-serif;line-height:1.7;}
+header{background:linear-gradient(135deg,#0f3f6b,#0f6cbd);color:#fff;padding:34px 40px 30px;}
+header h1{margin:0;font-size:26px;letter-spacing:.02em}
+header p{margin:8px 0 0;opacity:.92;font-size:14px}
+main{max-width:1560px;margin:0 auto;padding:28px 24px 80px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:26px 28px 30px;margin-bottom:26px;box-shadow:0 1px 3px rgba(20,30,50,.05)}
+h2{font-size:19px;margin:0 0 6px;padding-bottom:10px;border-bottom:2px solid var(--az)}
+h2 span{font-size:13px;color:var(--sub);font-weight:400;margin-left:10px}
+h3{font-size:15px;margin:24px 0 8px;color:#0f3f6b}
+.lead{color:var(--sub);font-size:14px;margin:10px 0 18px}
+.figwrap{overflow-x:auto;border:1px solid #e5e9ef;border-radius:8px;background:#fbfcfd;padding:12px}
+svg{display:block}
+svg text{font-family:"Segoe UI","Yu Gothic UI","Meiryo",system-ui,sans-serif}
+.t{font-size:13px;fill:#1c2430}
+.ts{font-size:11.5px;fill:#5b6675}
+.tb{font-size:14px;font-weight:600;fill:#1c2430}
+.tz{font-size:12.5px;font-weight:700;letter-spacing:.04em}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px;font-size:12.5px;color:var(--sub)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:14px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#eef2f7;font-weight:600;white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{background:var(--wa-bg);border-left:4px solid var(--wa);padding:12px 16px;border-radius:0 6px 6px 0;font-size:13.5px;margin-top:16px}
+.note.blue{background:var(--az-bg);border-left-color:var(--az)}
+footer{color:var(--sub);font-size:12.5px;text-align:center;padding:20px}
+a{color:var(--az)}
+</style>
+</head>
+<body>
+<header>
+  <h1>ワークフロー型基幹システム — Azure IaaS インフラ構成図</h1>
+  <p>約3,000名規模／Windows Forms + SQL Server の 2 層構成をそのままクラウドへ　｜　2026年9月版　｜　Japan East（主）・Japan West（副）</p>
+</header>
+<main>
+
+<section>
+<h2>図1. 全体構成（俯瞰）<span>利用者 → 認証 → アプリ実行 → データベース → バックアップ</span></h2>
+<p class="lead">現行は 1 台の PC の中に WinForms アプリと SQL Server Express が同居しています。これを 2 層構成のまま約3,000名へ拡大するため、
+<strong>アプリの実行そのものを Azure 側に置き、利用者へは画面だけを配信</strong>します。データベースとの往復遅延を 1ms 未満に保ちつつ、業務データと証憑を利用者端末に一切残さない構成です。</p>
+<div class="figwrap">
+<svg viewBox="0 0 1460 1200" width="1460" height="1200" role="img" aria-label="全体構成図">
+<defs>
+  <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 Z" fill="#7b8697"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1460" height="1200" fill="#fbfcfd"/>
+
+<rect x="40" y="14" width="1380" height="104" rx="8" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="tz" x="56" y="36" fill="#5b6675">&#9312; 利用者　3,000名</text>
+<rect x="200" y="44" width="400" height="62" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="tb" x="220" y="70">本社・支社（社内LAN）</text><text class="ts" x="220" y="90">約2,400名／ExpressRoute 経由</text>
+<rect x="620" y="44" width="400" height="62" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="tb" x="640" y="70">在宅・出張（インターネット）</text><text class="ts" x="640" y="90">約500名／条件付きアクセスで制御</text>
+<rect x="1040" y="44" width="360" height="62" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="tb" x="1060" y="70">協力会社・監査法人</text><text class="ts" x="1060" y="90">約100名／期間と機能を限定</text>
+<path d="M730,120 L730,146" stroke="#7b8697" stroke-width="1.6" marker-end="url(#ar)"/>
+
+<rect x="40" y="150" width="1380" height="118" rx="8" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="tz" x="56" y="172" fill="#a4262c">&#9313; 認証・接続（必須要件：Entra ID による SSO）</text>
+<rect x="200" y="182" width="560" height="70" rx="6" fill="#fff" stroke="#e2b9ba"/>
+<text class="tb" x="220" y="208">Microsoft Entra ID</text>
+<text class="ts" x="220" y="230">SSO ／ 多要素認証 ／ 条件付きアクセス ／ PIM ／ Identity Protection</text>
+<rect x="780" y="182" width="620" height="70" rx="6" fill="#fff" stroke="#e2b9ba"/>
+<text class="tb" x="800" y="208">Azure Virtual Desktop 制御プレーン</text>
+<text class="ts" x="800" y="230">接続の仲介とフィード配信のみ。Microsoft 管理／サービス自体の課金なし</text>
+<path d="M730,270 L730,296" stroke="#7b8697" stroke-width="1.6" marker-end="url(#ar)"/>
+
+<rect x="40" y="300" width="1380" height="712" rx="10" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="tz" x="60" y="326" fill="#0f6cbd">&#9314; Azure 本番サブスクリプション（Japan East ／ 可用性ゾーン AZ1・AZ2・AZ3）</text>
+
+<rect x="64" y="340" width="1332" height="126" rx="8" fill="#fff" stroke="#a9cbe8"/>
+<text class="tz" x="82" y="362" fill="#0f3f6b">ハブ VNet　10.10.0.0/16　— すべての通信を検査して通す</text>
+<rect x="84" y="374" width="316" height="76" rx="6" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="t" x="100" y="398">Azure Firewall Premium</text><text class="ts" x="100" y="418">IDPS ／ TLS 検査 ／ URL フィルター</text><text class="ts" x="100" y="437">送信は既定拒否（許可リスト方式）</text>
+<rect x="418" y="374" width="316" height="76" rx="6" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="t" x="434" y="398">Azure Bastion Standard</text><text class="ts" x="434" y="418">運用者の唯一の管理経路</text><text class="ts" x="434" y="437">VM にパブリック IP を持たせない</text>
+<rect x="752" y="374" width="316" height="76" rx="6" fill="#fff" stroke="#a9cbe8"/>
+<text class="t" x="768" y="398">ExpressRoute GW（ErGw2AZ）</text><text class="ts" x="768" y="418">＋ S2S VPN（副経路・自動切替）</text><text class="ts" x="768" y="437">オンプレミス DC と閉域接続</text>
+<rect x="1086" y="374" width="290" height="76" rx="6" fill="#fff" stroke="#a9cbe8"/>
+<text class="t" x="1102" y="398">Private DNS ／ Private Endpoint</text><text class="ts" x="1102" y="418">Storage・Key Vault・Backup を</text><text class="ts" x="1102" y="437">閉域経由に固定（公開経路なし）</text>
+<path d="M400,470 L400,492" stroke="#7b8697" stroke-width="1.4" marker-end="url(#ar)"/>
+<path d="M1060,470 L1060,492" stroke="#7b8697" stroke-width="1.4" marker-end="url(#ar)"/>
+
+<rect x="64" y="496" width="654" height="496" rx="8" fill="#fff" stroke="#a9cbe8"/>
+<text class="tz" x="82" y="518" fill="#0f3f6b">スポーク&#9312; アプリ実行 VNet　10.10.16.0/20</text>
+<text class="t" x="82" y="542">AVD セッションホストプール（Windows 11 Enterprise マルチセッション）</text>
+<rect x="84" y="554" width="200" height="94" rx="6" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="t" x="98" y="576">AZ1</text><text class="ts" x="98" y="597">D8as_v5（8vCPU/32GiB）</text><text class="ts" x="98" y="616">最大 17 台</text><text class="ts" x="98" y="635">16 セッション／台</text>
+<rect x="296" y="554" width="200" height="94" rx="6" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="t" x="310" y="576">AZ2</text><text class="ts" x="310" y="597">D8as_v5（8vCPU/32GiB）</text><text class="ts" x="310" y="616">最大 17 台</text><text class="ts" x="310" y="635">16 セッション／台</text>
+<rect x="508" y="554" width="190" height="94" rx="6" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="t" x="522" y="576">AZ3</text><text class="ts" x="522" y="597">D8as_v5</text><text class="ts" x="522" y="616">最大 16 台</text><text class="ts" x="522" y="635">16 セッション／台</text>
+<rect x="84" y="662" width="614" height="60" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="100" y="686">Azure Files（FSLogix プロファイル 3TiB／SSD）</text>
+<text class="ts" x="100" y="708">利用者ごとの設定と一時ファイルを保持。ホスト自体は使い捨て</text>
+<rect x="84" y="736" width="614" height="58" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="100" y="760">RemoteApp 配信</text>
+<text class="ts" x="100" y="782">ExpenseAccounting.App だけを公開。デスクトップ全体は配信しない</text>
+<rect x="84" y="808" width="614" height="58" rx="6" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="t" x="100" y="832">画面キャプチャ保護 ／ 透かし ／ クリップボード・ドライブ転送の制限</text>
+<text class="ts" x="100" y="854">証憑・給与・原価データを端末側へ持ち出させない</text>
+<rect x="84" y="880" width="614" height="90" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="100" y="904">セッションホストは状態を持たない</text>
+<text class="ts" x="100" y="925">Ephemeral OS Disk ／ 月次でゴールデンイメージから作り直し</text>
+<text class="ts" x="100" y="944">アプリ更新はイメージ 1 本の入れ替え。3,000台への配布作業は発生しない</text>
+<text class="ts" x="100" y="963">WDAC／AppLocker の実行許可リスト、Defender for Endpoint 常時稼働</text>
+
+<rect x="742" y="496" width="654" height="496" rx="8" fill="#fff" stroke="#a9cbe8"/>
+<text class="tz" x="760" y="518" fill="#0f3f6b">スポーク&#9313; データ・業務 VNet　10.10.32.0/20</text>
+<text class="t" x="760" y="542">SQL Server 2022 Standard ／ Always On 可用性グループ</text>
+<rect x="762" y="554" width="306" height="94" rx="6" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="t" x="778" y="576">プライマリ　E8ds_v5（AZ1）</text><text class="ts" x="778" y="597">8 vCPU ／ 64GiB</text><text class="ts" x="778" y="616">Premium SSD v2（データ1TiB・ログ256GiB）</text><text class="ts" x="778" y="635">tempdb はローカル NVMe</text>
+<rect x="1080" y="554" width="296" height="94" rx="6" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="t" x="1096" y="576">セカンダリ　E8ds_v5（AZ2）</text><text class="ts" x="1096" y="597">同期コミット／自動フェールオーバー</text><text class="ts" x="1096" y="616">接続先は分散ネットワーク名（DNN）</text><text class="ts" x="1096" y="635">クォーラムはクラウド監視</text>
+<rect x="762" y="662" width="614" height="60" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="778" y="686">Azure Files（証憑保管 1TiB／SSD・AD DS 認証）</text>
+<text class="ts" x="778" y="708">現行の「証憑フォルダの ACL ロック」をそのまま踏襲（NTFS ACL を継続利用）</text>
+<rect x="762" y="736" width="196" height="58" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="t" x="776" y="760">AD DC ×2</text><text class="ts" x="776" y="781">D2as_v5／AZ 分散</text>
+<rect x="970" y="736" width="196" height="58" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="t" x="984" y="760">ユーティリティ VM ×2</text><text class="ts" x="984" y="781">EdiRunner／運用ジョブ</text>
+<rect x="1178" y="736" width="198" height="58" rx="6" fill="#fff" stroke="#c9d1dc"/>
+<text class="t" x="1192" y="760">BI 分析用 SQL VM</text><text class="ts" x="1192" y="781">設計書37章のコピー先</text>
+<rect x="762" y="808" width="614" height="58" rx="6" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="t" x="778" y="832">サブネット境界：TCP 1433 は AVD サブネットからのみ許可</text>
+<text class="ts" x="778" y="854">NSG ＋ アプリケーションセキュリティグループ。DB からの送信は既定拒否</text>
+<rect x="762" y="880" width="614" height="90" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="778" y="904">暗号化</text>
+<text class="ts" x="778" y="925">保存時：ホストでの暗号化（プラットフォーム）＋ SQL TDE（Key Vault の顧客管理キー）</text>
+<text class="ts" x="778" y="944">通信時：TLS 1.2 以上を強制（Encrypt=True ／ サーバー証明書を検証）</text>
+<text class="ts" x="778" y="963">起動時：トラステッド起動（セキュアブート・vTPM）</text>
+
+<path d="M300,1016 L300,1042" stroke="#7b8697" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M730,1016 L730,1042" stroke="#7b8697" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M1160,1016 L1160,1042" stroke="#7b8697" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="40" y="1046" width="440" height="132" rx="8" fill="#eaf6f0" stroke="#a5cdb9"/>
+<text class="tz" x="58" y="1070" fill="#0b6a45">&#9315; バックアップ専用サブスクリプション</text>
+<text class="ts" x="58" y="1094">Recovery Services コンテナー（不変・ロック済み）</text>
+<text class="ts" x="58" y="1114">複数ユーザー承認（Resource Guard）を別テナントに配置</text>
+<text class="ts" x="58" y="1134">本番の管理者権限では削除も保持期間の短縮もできない</text>
+<text class="ts" x="58" y="1158">Blob 不変ストレージ（WORM・7年）へ月次オフロード</text>
+<rect x="500" y="1046" width="440" height="132" rx="8" fill="#eaf6f0" stroke="#a5cdb9"/>
+<text class="tz" x="518" y="1070" fill="#0b6a45">&#9316; Japan West（副リージョン）</text>
+<text class="ts" x="518" y="1094">GRS バックアップの複製先（リージョン間復元）</text>
+<text class="ts" x="518" y="1114">Azure Site Recovery で DC・SQL・ユーティリティを複製</text>
+<text class="ts" x="518" y="1134">目標復旧時点 15分 ／ 目標復旧時間 4時間</text>
+<text class="ts" x="518" y="1158">AVD ホストは副リージョンでイメージから新規作成</text>
+<rect x="960" y="1046" width="460" height="132" rx="8" fill="#eef0f3" stroke="#c2c8d1"/>
+<text class="tz" x="978" y="1070" fill="#5b6470">&#9317; オンプレミス データセンター</text>
+<text class="ts" x="978" y="1094">Active Directory（Entra Connect で同期）</text>
+<text class="ts" x="978" y="1114">EDI 連携ファイルの受け渡し（発注・検収データ）</text>
+<text class="ts" x="978" y="1134">帳票プリンター／既存の会計監査端末</text>
+<text class="ts" x="978" y="1158">ExpressRoute（主）＋ S2S VPN（副）で接続</text>
+</svg>
+</div>
+<div class="legend">
+  <span><i style="background:#eaf3fb;border:1px solid #a9cbe8"></i>Azure 本番</span>
+  <span><i style="background:#fdeeee;border:1px solid #e2b9ba"></i>セキュリティ統制</span>
+  <span><i style="background:#eaf6f0;border:1px solid #a5cdb9"></i>バックアップ／DR</span>
+  <span><i style="background:#eef0f3;border:1px solid #c2c8d1"></i>オンプレミス</span>
+</div>
+<div class="note"><strong>この構成にした理由</strong>：本システムは Windows Forms から ADO.NET で直接 SQL Server を呼ぶ 2 層構成で、画面の 1 操作で複数回の往復が発生します。利用者端末にアプリを配布すると、この往復がそのまま広域回線に乗るため体感が大きく劣化します。Azure 内でアプリを動かして画面だけを配信すれば、往復遅延を保ったまま 3,000名へ展開でき、あわせて業務データと証憑が端末側に一切保存されなくなります。端末がランサムウェアに感染しても基幹データへ被害が波及しません。</div>
+</section>
+
+<section>
+<h2>図2. 多段階バックアップとランサムウェア対策<span>3-2-1-1-0 ルールの実装</span></h2>
+<p class="lead">「バックアップも一緒に暗号化される」「管理者アカウントを奪われてバックアップごと削除される」という 2 つの典型的な失敗を防ぐため、
+<strong>権限の境界・保管場所・媒体を段階ごとに変える</strong>設計にしています。第 4 段以降は本番の管理者権限では触れません。</p>
+<div class="figwrap">
+<svg viewBox="0 0 1400 760" width="1400" height="760" role="img" aria-label="多段階バックアップ構成図">
+<defs>
+  <marker id="ar2" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 Z" fill="#0b6a45"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1400" height="760" fill="#fbfcfd"/>
+
+<rect x="40" y="24" width="240" height="700" rx="8" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="tz" x="58" y="50" fill="#0f6cbd">本番（Japan East）</text>
+<rect x="58" y="66" width="204" height="86" rx="6" fill="#fff" stroke="#a9cbe8"/>
+<text class="t" x="74" y="90">SQL Server AG</text><text class="ts" x="74" y="110">ExpenseAccountingDb</text><text class="ts" x="74" y="129">約 500GB（7年保持想定）</text>
+<rect x="58" y="166" width="204" height="86" rx="6" fill="#fff" stroke="#a9cbe8"/>
+<text class="t" x="74" y="190">証憑ファイル共有</text><text class="ts" x="74" y="210">Azure Files 1TiB</text><text class="ts" x="74" y="229">月 約 4GB 増加</text>
+<rect x="58" y="266" width="204" height="86" rx="6" fill="#fff" stroke="#a9cbe8"/>
+<text class="t" x="74" y="290">サーバー 7 台</text><text class="ts" x="74" y="310">SQL2／DC2／Util2／BI1</text><text class="ts" x="74" y="329">OS・構成・ジョブ定義</text>
+<rect x="58" y="366" width="204" height="86" rx="6" fill="#f2f4f7" stroke="#c9d1dc"/>
+<text class="t" x="74" y="390">AVD セッションホスト</text><text class="ts" x="74" y="410">状態を持たないため</text><text class="ts" x="74" y="429">バックアップ対象外</text>
+
+<path d="M284,110 L326,110" stroke="#0b6a45" stroke-width="1.8" marker-end="url(#ar2)"/>
+<path d="M284,208 L326,208" stroke="#0b6a45" stroke-width="1.8" marker-end="url(#ar2)"/>
+<path d="M284,308 L326,308" stroke="#0b6a45" stroke-width="1.8" marker-end="url(#ar2)"/>
+
+<rect x="330" y="24" width="300" height="700" rx="8" fill="#eaf6f0" stroke="#a5cdb9"/>
+<text class="tz" x="348" y="50" fill="#0b6a45">第1〜2段：同一リージョン内</text>
+<rect x="348" y="66" width="264" height="120" rx="6" fill="#fff" stroke="#a5cdb9"/>
+<text class="t" x="364" y="90">第1段　SQL ログバックアップ</text>
+<text class="ts" x="364" y="112">15 分ごと ／ 差分 日次 ／ フル 週次</text>
+<text class="ts" x="364" y="131">Azure Backup（SQL in VM）</text>
+<text class="ts" x="364" y="150">目標復旧時点 15 分</text>
+<text class="ts" x="364" y="169">保持 35 日（運用復旧用）</text>
+<rect x="348" y="200" width="264" height="120" rx="6" fill="#fff" stroke="#a5cdb9"/>
+<text class="t" x="364" y="224">第2段　スナップショット</text>
+<text class="ts" x="364" y="246">VM・ファイル共有の日次スナップショット</text>
+<text class="ts" x="364" y="265">Azure Files のソフト削除 14 日</text>
+<text class="ts" x="364" y="284">誤削除・誤更新からの即時復旧</text>
+<text class="ts" x="364" y="303">保持 30 日</text>
+<rect x="348" y="336" width="264" height="150" rx="6" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="t" x="364" y="360">この段の弱点</text>
+<text class="ts" x="364" y="382">本番サブスクリプションの管理者が</text>
+<text class="ts" x="364" y="401">操作できる範囲にあるため、</text>
+<text class="ts" x="364" y="420">権限を奪われた場合は削除されうる。</text>
+<text class="ts" x="364" y="439">→ だから第3段以降で権限境界を</text>
+<text class="ts" x="364" y="458">　 分ける必要がある。</text>
+
+<path d="M634,150 L676,150" stroke="#0b6a45" stroke-width="1.8" marker-end="url(#ar2)"/>
+
+<rect x="680" y="24" width="320" height="700" rx="8" fill="#eaf6f0" stroke="#a5cdb9"/>
+<text class="tz" x="698" y="50" fill="#0b6a45">第3〜4段：権限と場所を分離</text>
+<rect x="698" y="66" width="284" height="164" rx="6" fill="#fff" stroke="#a5cdb9"/>
+<text class="t" x="714" y="90">第3段　不変コンテナー（Immutable Vault）</text>
+<text class="ts" x="714" y="112">バックアップ専用サブスクリプション</text>
+<text class="ts" x="714" y="131">不変設定を「ロック」＝解除不可</text>
+<text class="ts" x="714" y="150">論理削除 14 日（強制・無効化不可）</text>
+<text class="ts" x="714" y="169">複数ユーザー承認（Resource Guard）を</text>
+<text class="ts" x="714" y="188">別テナントに配置</text>
+<text class="ts" x="714" y="207">保持期間の短縮・削除には別担当の承認が必須</text>
+<rect x="698" y="244" width="284" height="150" rx="6" fill="#fff" stroke="#a5cdb9"/>
+<text class="t" x="714" y="268">第4段　別リージョン複製（GRS）</text>
+<text class="ts" x="714" y="290">Japan West へ自動複製</text>
+<text class="ts" x="714" y="309">リージョン間復元を有効化</text>
+<text class="ts" x="714" y="328">Azure Site Recovery で 7 台を待機複製</text>
+<text class="ts" x="714" y="347">目標復旧時間 4 時間</text>
+<text class="ts" x="714" y="366">保持 365 日</text>
+<rect x="698" y="408" width="284" height="150" rx="6" fill="#fff" stroke="#a5cdb9"/>
+<text class="t" x="714" y="432">第5段　WORM 長期保管</text>
+<text class="ts" x="714" y="454">Blob 不変ストレージ（時間ベース保持）</text>
+<text class="ts" x="714" y="473">月次フル ＋ 証憑を Archive 層へ</text>
+<text class="ts" x="714" y="492">7 年保持（法定保存期間に対応）</text>
+<text class="ts" x="714" y="511">書き込み後は誰も上書き・削除できない</text>
+<text class="ts" x="714" y="530">別サブスクリプション／別 ID 境界</text>
+
+<path d="M1004,480 L1046,480" stroke="#0b6a45" stroke-width="1.8" marker-end="url(#ar2)"/>
+
+<rect x="1050" y="24" width="310" height="700" rx="8" fill="#eef0f3" stroke="#c2c8d1"/>
+<text class="tz" x="1068" y="50" fill="#5b6470">第6段：オフライン（完全遮断）</text>
+<rect x="1068" y="66" width="274" height="150" rx="6" fill="#fff" stroke="#c2c8d1"/>
+<text class="t" x="1084" y="90">四半期ごとのオフライン退避</text>
+<text class="ts" x="1084" y="112">Azure Data Box または LTO テープ</text>
+<text class="ts" x="1084" y="131">書き出し後はネットワークから切断</text>
+<text class="ts" x="1084" y="150">耐火金庫／遠隔地保管</text>
+<text class="ts" x="1084" y="169">ネットワーク経由では到達できない</text>
+<text class="ts" x="1084" y="188">＝ 最終的な砦</text>
+<rect x="1068" y="230" width="274" height="184" rx="6" fill="#fdf5e4" stroke="#e0cb95"/>
+<text class="t" x="1084" y="254">0：復旧できることの確認</text>
+<text class="ts" x="1084" y="276">半期ごとに隔離環境（クリーンルーム）へ</text>
+<text class="ts" x="1084" y="295">実際に復元し、以下を確認する。</text>
+<text class="ts" x="1084" y="318">・仕訳の貸借一致（設計書8-2）</text>
+<text class="ts" x="1084" y="337">・試算表と貸借対照表のバランス</text>
+<text class="ts" x="1084" y="356">・証憑の SHA-256 整合（設計書17-3）</text>
+<text class="ts" x="1084" y="375">・目標復旧時間の実測</text>
+<text class="ts" x="1084" y="394">結果を監査証跡として保存</text>
+<rect x="1068" y="428" width="274" height="130" rx="6" fill="#fff" stroke="#c2c8d1"/>
+<text class="t" x="1084" y="452">3-2-1-1-0 の対応</text>
+<text class="ts" x="1084" y="474">3 … 本番＋第1〜3段＋第4段の複製</text>
+<text class="ts" x="1084" y="493">2 … マネージドディスク／Blob／テープ</text>
+<text class="ts" x="1084" y="512">1 … Japan West（遠隔地）</text>
+<text class="ts" x="1084" y="531">1 … オフライン（第6段）</text>
+<text class="ts" x="1084" y="550">0 … 復旧演習でエラー 0 件を確認</text>
+
+<rect x="40" y="600" width="1320" height="122" rx="8" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="tz" x="58" y="626" fill="#a4262c">攻撃を受けた場合に効く仕組み</text>
+<text class="ts" x="58" y="650">・本番の全権管理者を奪われても、第3段以降は「別サブスクリプション＋不変ロック＋複数ユーザー承認」により削除も保持期間短縮もできない。</text>
+<text class="ts" x="58" y="670">・特権 ID は PIM による時間制限付き昇格のみ（常時付与を廃止）。承認者と申請者を分離し、昇格は必ず監査ログに残る。</text>
+<text class="ts" x="58" y="690">・SQL の 15 分ごとのログバックアップにより、暗号化の直前時点まで巻き戻せる（目標復旧時点 15 分）。</text>
+<text class="ts" x="58" y="710">・セッションホストは使い捨て構成のため、感染しても復旧はイメージからの再作成のみ。復旧対象は 7 台のサーバーとデータに限定される。</text>
+</svg>
+</div>
+</section>
+
+<section>
+<h2>図3. 認証と接続の流れ<span>Entra ID による SSO を必須要件として実装</span></h2>
+<p class="lead">現行の設計書 20 章では Entra ID サインインは「任意の機能」ですが、本構成では<strong>必須</strong>にします（<code>allowPasswordLogin = false</code>）。
+アプリのパスワード認証を閉じ、AVD への接続と業務アプリへのサインインの両方を Entra ID に一本化します。</p>
+<div class="figwrap">
+<svg viewBox="0 0 1400 560" width="1400" height="560" role="img" aria-label="認証フロー図">
+<defs>
+  <marker id="ar3" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 Z" fill="#0f6cbd"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1400" height="560" fill="#fbfcfd"/>
+
+<rect x="30" y="60" width="200" height="120" rx="8" fill="#fff" stroke="#c9d1dc"/>
+<text class="tb" x="46" y="90">&#9312; 利用者端末</text><text class="ts" x="46" y="114">Windows アプリ ／</text><text class="ts" x="46" y="133">ブラウザー ／ モバイル</text><text class="ts" x="46" y="152">（AVD クライアント）</text>
+<path d="M234,120 L288,120" stroke="#0f6cbd" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+<rect x="292" y="30" width="240" height="180" rx="8" fill="#fdeeee" stroke="#e2b9ba"/>
+<text class="tb" x="308" y="58">&#9313; Microsoft Entra ID</text>
+<text class="ts" x="308" y="82">・多要素認証（必須）</text>
+<text class="ts" x="308" y="101">・条件付きアクセス</text>
+<text class="ts" x="308" y="120">　準拠デバイス／日本国内／</text>
+<text class="ts" x="308" y="139">　サインインリスク低のみ許可</text>
+<text class="ts" x="308" y="158">・PIM（管理者は時間制限付き昇格）</text>
+<text class="ts" x="308" y="177">・Identity Protection</text>
+<text class="ts" x="308" y="196">・セッション有効期限／継続的評価</text>
+<path d="M536,120 L590,120" stroke="#0f6cbd" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+<rect x="594" y="60" width="230" height="120" rx="8" fill="#fff" stroke="#a9cbe8"/>
+<text class="tb" x="610" y="88">&#9314; AVD 制御プレーン</text><text class="ts" x="610" y="112">利用者に応じたアプリ一覧を</text><text class="ts" x="610" y="131">提示し、空きのある</text><text class="ts" x="610" y="150">セッションホストへ仲介</text>
+<path d="M828,120 L882,120" stroke="#0f6cbd" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+<rect x="886" y="30" width="250" height="180" rx="8" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="tb" x="902" y="58">&#9315; セッションホスト</text>
+<text class="ts" x="902" y="82">Windows へは Kerberos で</text>
+<text class="ts" x="902" y="101">シングルサインオン</text>
+<text class="ts" x="902" y="120">FSLogix でプロファイルを接続</text>
+<text class="ts" x="902" y="139">RemoteApp として</text>
+<text class="ts" x="902" y="158">ExpenseAccounting.App を起動</text>
+<text class="ts" x="902" y="177">（Ephemeral OS Disk）</text>
+<path d="M1140,120 L1194,120" stroke="#0f6cbd" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+<rect x="1198" y="60" width="172" height="120" rx="8" fill="#eaf3fb" stroke="#a9cbe8"/>
+<text class="tb" x="1214" y="88">&#9316; SQL Server</text><text class="ts" x="1214" y="112">同一 VNet 内</text><text class="ts" x="1214" y="131">往復 1ms 未満</text><text class="ts" x="1214" y="150">TLS 必須</text>
+
+<rect x="292" y="250" width="844" height="130" rx="8" fill="#fff" stroke="#a9cbe8"/>
+<text class="tb" x="310" y="278">&#9317; 業務アプリ内のサインイン（設計書 20 章の実装をそのまま使用）</text>
+<text class="ts" x="310" y="304">MSAL.NET のパブリッククライアントで既定ブラウザーを開き、Entra ID で対話サインイン（スコープ：Microsoft Graph の User.Read）。</text>
+<text class="ts" x="310" y="324">m_user.EntraObjectId とオブジェクト ID を突き合わせ、未紐づけなら Email と UPN の一致で初回のみ自動紐づけ（autoLinkByEmail）。</text>
+<text class="ts" x="310" y="344">どちらでも一致しなければサインインを拒否。ロール・部門は本システムのマスタ側で管理し、Entra ID のグループは参照しない。</text>
+<text class="ts" x="310" y="364">監査ログには LOGIN_ENTRA ／ ENTRA_LINKED ／ ENTRA_UNLINKED を記録する。</text>
+
+<rect x="30" y="410" width="1340" height="120" rx="8" fill="#fdf5e4" stroke="#e0cb95"/>
+<text class="tz" x="48" y="436" fill="#8a6116">導入時に必要な作業（現行設計との差分）</text>
+<text class="ts" x="48" y="460">・Entra ID にアプリケーションを登録し、「モバイル アプリケーションとデスクトップ アプリケーション」のリダイレクト URI（http://localhost）を有効化する。</text>
+<text class="ts" x="48" y="480">・appsettings.json の entraId セクションを設定し、allowPasswordLogin を false にしてパスワード認証を閉じる。</text>
+<text class="ts" x="48" y="500">・3,000名分の m_user.EntraObjectId を一括で紐づける（初回は autoLinkByEmail に依存させず、人事マスタと突き合わせた一括登録を推奨）。</text>
+<text class="ts" x="48" y="520">・設計書 20-2 に「実テナントに対するサインインは未検証」と明記されているため、まず検証用テナントで疎通を確認してから展開する。</text>
+</svg>
+</div>
+</section>
+
+<section>
+<h2>図4. 通信経路と許可ポリシー<span>既定拒否・必要な経路だけを開ける</span></h2>
+<table>
+<thead><tr><th>#</th><th>経路</th><th>プロトコル／ポート</th><th>制御する場所</th><th>条件</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>利用者端末 → AVD 制御プレーン</td><td>HTTPS 443（送信のみ）</td><td>Entra ID 条件付きアクセス</td><td>多要素認証済み・準拠デバイス・国内 IP。受信ポートの開放は一切不要</td></tr>
+<tr><td>2</td><td>利用者端末 → セッションホスト</td><td>TCP/UDP 443（リバース接続）</td><td>AVD ゲートウェイ</td><td>セッションホストにパブリック IP を持たせない。受信の開放なし</td></tr>
+<tr><td>3</td><td>セッションホスト → SQL Server</td><td>TCP 1433</td><td>NSG（AVD の ASG からのみ）</td><td>TLS 必須（Encrypt=True・証明書検証）。ほかのサブネットからは不可</td></tr>
+<tr><td>4</td><td>セッションホスト → 証憑ファイル共有</td><td>TCP 445（SMB 3.1.1）</td><td>NSG ＋ ストレージのファイアウォール</td><td>Private Endpoint 経由のみ。暗号化必須。公開エンドポイントは無効</td></tr>
+<tr><td>5</td><td>各 VM → インターネット</td><td>HTTPS 443</td><td>Azure Firewall Premium</td><td>既定拒否。Windows Update・Entra ID・Azure Backup 等の必要 FQDN のみ許可。IDPS と TLS 検査を有効</td></tr>
+<tr><td>6</td><td>オンプレミス ⇔ Azure</td><td>AD 複製・SMB・SMTP</td><td>ExpressRoute（主）／ S2S VPN（副）</td><td>閉域のみ。EDI ファイルは指定フォルダのみを共有</td></tr>
+<tr><td>7</td><td>運用者 → 各 VM</td><td>RDP 3389</td><td>Azure Bastion ＋ PIM</td><td>時間制限付き昇格を承認された場合のみ。セッションは記録</td></tr>
+<tr><td>8</td><td>各 VM → Azure PaaS</td><td>HTTPS 443</td><td>Private Endpoint ＋ Private DNS</td><td>Storage・Key Vault・Backup・Monitor はすべて閉域経由に固定</td></tr>
+<tr><td>9</td><td>SQL Server → 外部</td><td>—</td><td>NSG／Firewall</td><td>全面拒否（バックアップと更新の宛先を除く）</td></tr>
+</tbody>
+</table>
+<div class="note blue"><strong>設計上の原則</strong>：受信は開けない（AVD は端末からの送信接続のみで成立する）、内部は最小限（1433 は AVD からのみ）、送信も許可リスト（Firewall Premium）。この 3 つを守ると、外部から到達できる面が実質的に Entra ID の認証だけになります。</div>
+</section>
+
+<section>
+<h2>図5. 現行のローカル構成との対応<span>何がどこへ移るか</span></h2>
+<table>
+<thead><tr><th style="width:26%">現行（1台の PC 内）</th><th style="width:30%">移行先</th><th>備考・必要な改修</th></tr></thead>
+<tbody>
+<tr><td>ExpenseAccounting.App（WinForms）</td><td>AVD セッションホスト上の RemoteApp</td><td>複数利用者が同一 OS 上で同時起動するため、ログ・一時ファイルの出力先を利用者ごとに分離する改修が必要</td></tr>
+<tr><td>SQL Server Express（.\SQLEXPRESS）</td><td>SQL Server 2022 Standard × 2（Always On 可用性グループ）</td><td>Express の 10GB／1.4GB メモリ制限を解消。接続文字列を分散ネットワーク名（DNN）に変更し、<code>MultiSubnetFailover=True</code> を付与</td></tr>
+<tr><td>Windows 認証（既定）／ appsettings.json の接続文字列</td><td>マネージド ID または gMSA による認証</td><td>接続文字列にパスワードを保持しない現行方針をそのまま維持</td></tr>
+<tr><td>証憑保管フォルダ（ローカル、ACL ロック）</td><td>Azure Files（SSD・AD DS 認証）</td><td>NTFS ACL による拒否設定は継続利用可能な見込みだが、<strong>実挙動は未検証</strong>。検証で問題があればファイルサーバー VM に切り替える</td></tr>
+<tr><td>ExpenseAccounting.EdiRunner（タスクスケジューラ）</td><td>ユーティリティ VM ×2（能動待機）</td><td>設計書 22-4 の「UPDATE TOP (1) ... OUTPUT による 1 件ずつの確保」があるため二重起動は起きないが、実行ホストは 1 台に固定する運用を推奨</td></tr>
+<tr><td>BI コピー先（別インスタンス）</td><td>BI 分析用 SQL VM（夜間のみ稼働）</td><td>設計書 37-3 の「コピー先が業務用と同じ場所なら実行前に止める」判定はそのまま有効</td></tr>
+<tr><td>ログイン ID ／ パスワード（PBKDF2）</td><td>Entra ID SSO（必須）</td><td>allowPasswordLogin を false に設定。緊急用のブレークグラス アカウントのみパスワード認証を残す</td></tr>
+<tr><td>install.cmd によるインストール</td><td>ゴールデンイメージ ＋ イメージ更新</td><td>3,000台への配布作業は発生しない。アプリ更新は月次のイメージ差し替えで全利用者へ一斉反映</td></tr>
+<tr><td>（該当なし）</td><td>AD ドメインコントローラー ×2</td><td>セッションホストのドメイン参加と Azure Files の NTFS ACL に必要。既存のオンプレミス AD の複製として配置</td></tr>
+</tbody>
+</table>
+</section>
+
+<footer>ワークフロー型基幹システム Azure IaaS インフラ構成図 ／ 2026年9月　—　価格は Azure 小売価格 API（JPY 建て・Japan East・2026年9月時点）を参照した想定値です</footer>
+</main>
+</body>
+</html>

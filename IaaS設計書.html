@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ワークフロー型基幹システム Azure IaaS 設計書（約3,000名規模）</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1c2430;--sub:#5b6675;--line:#d3dae4;--az:#0f6cbd;--az-bg:#eaf3fb;
+--sec:#a4262c;--sec-bg:#fdeeee;--bk:#0b6a45;--bk-bg:#eaf6f0;--wa:#8a6116;--wa-bg:#fdf5e4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Yu Gothic UI","Meiryo",system-ui,sans-serif;line-height:1.8}
+header{background:linear-gradient(135deg,#0f3f6b,#0f6cbd);color:#fff;padding:38px 44px 34px}
+header h1{margin:0;font-size:27px}
+header p{margin:10px 0 0;opacity:.92;font-size:14px}
+.wrap{max-width:1180px;margin:0 auto;padding:26px 22px 90px}
+nav{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 26px;margin-bottom:26px}
+nav h2{margin:0 0 10px;font-size:16px;border:0;padding:0}
+nav ol{margin:0;padding-left:22px;columns:2;column-gap:36px;font-size:13.5px}
+nav li{margin:3px 0;break-inside:avoid}
+nav a{color:var(--az);text-decoration:none}
+nav a:hover{text-decoration:underline}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:26px 30px 32px;margin-bottom:24px;box-shadow:0 1px 3px rgba(20,30,50,.05)}
+h2{font-size:20px;margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid var(--az)}
+h3{font-size:16px;margin:26px 0 8px;color:#0f3f6b}
+h4{font-size:14px;margin:18px 0 6px;color:#324256}
+p{margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0 6px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#eef2f7;font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.grp td{background:#e3ecf6;font-weight:700;color:#0f3f6b}
+tr.tot td{background:#0f3f6b;color:#fff;font-weight:700}
+tr.sub td{background:#f2f6fa;font-weight:600}
+td.nt{background:#fcfcfd;color:var(--sub);font-size:12.5px}
+code{background:#eef1f5;padding:1px 5px;border-radius:3px;font-size:.92em;font-family:Consolas,"Courier New",monospace}
+ul,ol{margin:8px 0;padding-left:24px}
+li{margin:4px 0}
+.note{background:var(--wa-bg);border-left:4px solid var(--wa);padding:12px 16px;border-radius:0 6px 6px 0;margin:14px 0;font-size:13.5px}
+.note.blue{background:var(--az-bg);border-left-color:var(--az)}
+.note.red{background:var(--sec-bg);border-left-color:var(--sec)}
+.note.green{background:var(--bk-bg);border-left-color:var(--bk)}
+.kpi{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
+.kpi div{flex:1 1 190px;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.kpi b{display:block;font-size:24px;color:#0f3f6b;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12.5px;color:var(--sub)}
+footer{color:var(--sub);font-size:12.5px;text-align:center;padding:24px}
+a{color:var(--az)}
+.small{font-size:12.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+<h1>ワークフロー型基幹システム — Azure IaaS 設計書</h1>
+<p>約3,000名規模での本番運用を前提としたインフラ設計・デプロイメント設計・年間費用シミュレーション　｜　2026年9月　｜　対象システム：WorkflowKikan（ExpenseAccounting）</p>
+</header>
+<div class="wrap">
+
+<nav>
+<h2>目次</h2>
+<ol>
+<li><a href="#s1">本書の目的と前提</a></li>
+<li><a href="#s2">現行システムの評価</a></li>
+<li><a href="#s3">利用者数とトランザクション量の想定</a></li>
+<li><a href="#s4">デプロイメント方式の比較と選定</a></li>
+<li><a href="#s5">全体アーキテクチャ</a></li>
+<li><a href="#s6">コンピュート設計（AVD）</a></li>
+<li><a href="#s7">データベース設計</a></li>
+<li><a href="#s8">ストレージ設計</a></li>
+<li><a href="#s9">ネットワーク設計</a></li>
+<li><a href="#s10">ID・認証設計（Entra ID SSO）</a></li>
+<li><a href="#s11">セキュリティ設計</a></li>
+<li><a href="#s12">バックアップ設計</a></li>
+<li><a href="#s13">事業継続・災害対策</a></li>
+<li><a href="#s14">監視・運用設計</a></li>
+<li><a href="#s15">デプロイメント設計</a></li>
+<li><a href="#s16">アプリケーション側に必要な改修</a></li>
+<li><a href="#s17">移行計画</a></li>
+<li><a href="#s18">年間費用シミュレーション</a></li>
+<li><a href="#s19">代替案との費用比較</a></li>
+<li><a href="#s20">未確認事項とリスク</a></li>
+</ol>
+</nav>
+
+<section id="s1">
+<h2>1. 本書の目的と前提</h2>
+<p>ローカル 1 台の PC で動作するワークフロー型基幹システム（WinForms + SQL Server Express）を、
+約3,000名の利用者を抱える企業の本番システムとして構築する場合の、IaaS 構成とデプロイメント方式を設計したものです。</p>
+
+<h3>1-1. 与えられた要件</h3>
+<table>
+<thead><tr><th style="width:24%">項目</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>利用者規模</td><td>約3,000名</td></tr>
+<tr><td>認証</td><td><strong>Microsoft Entra ID による SSO を必須</strong></td></tr>
+<tr><td>バックアップ</td><td>ランサムウェア対策としての多段階バックアップ</td></tr>
+<tr><td>セキュリティ</td><td>強度な構成とする</td></tr>
+<tr><td>その他の選定要件</td><td>なし（クラウド事業者・製品の指定なし）</td></tr>
+<tr><td>トランザクション量</td><td>一般的な約3,000名企業を想定して設定してよい</td></tr>
+</tbody>
+</table>
+
+<h3>1-2. 本書のスコープ</h3>
+<table>
+<thead><tr><th style="width:14%">区分</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>含む</td><td>IaaS 構成（コンピュート・ストレージ・ネットワーク）、可用性設計、ID・認証、セキュリティ、バックアップ・DR、デプロイメント方式、Azure サービスとライセンスの年間費用</td></tr>
+<tr><td>含まない</td><td>基盤構築・アプリ改修・移行作業の人件費、運用保守委託費、ネットワーク工事費、社内調整コスト。<br>これらは実施体制と調達条件で大きく変わるため、本書では想定値を置かず対象外とします。</td></tr>
+</tbody>
+</table>
+
+<h3>1-3. 選定の考え方</h3>
+<p>クラウド事業者の指定がないため、<strong>Microsoft Azure</strong> を選定しています。理由は次の 3 点です。</p>
+<ul>
+<li>必須要件である Entra ID SSO を、追加の連携基盤なしにそのまま使える。</li>
+<li>本システムは Windows Forms（.NET 10）と SQL Server の 2 層構成で、Windows と SQL Server のライセンスを従量課金に載せられるのは Azure が最も素直（Azure Hybrid Benefit による既存ライセンスの持ち込みも可能）。</li>
+<li>ランサムウェア対策の要である「不変バックアップ」「複数ユーザー承認」がバックアップサービスに標準で備わっている。</li>
+</ul>
+<p class="small">AWS / Google Cloud でも同等の構成は組めますが、Entra ID との連携と Windows・SQL Server ライセンスの扱いで手数と費用が増えます。他社を選定する場合は、Entra ID をフェデレーション元とする構成（AWS IAM Identity Center など）と、Windows / SQL Server のライセンス持ち込み条件の確認が必要です。</p>
+
+<h3>1-4. 価格の出典</h3>
+<p>費用は Azure 小売価格 API（<code>prices.azure.com</code>）から <strong>2026年9月時点・JPY 建て・Japan East</strong> の従量課金価格を取得して算出しています。
+企業契約（EA / MCA）では割引が適用されるのが通例のため、<strong>本書の金額は上限側の目安</strong>と考えてください。税は含みません。</p>
+</section>
+
+<section id="s2">
+<h2>2. 現行システムの評価</h2>
+<p>設計書（全39章）を読み解いたうえで、3,000名規模へ拡大する際に効いてくる特性を整理します。</p>
+
+<h3>2-1. そのまま活かせる点</h3>
+<table>
+<thead><tr><th style="width:26%">特性</th><th>内容</th><th style="width:22%">大規模化での意味</th></tr></thead>
+<tbody>
+<tr><td>楽観ロック（ROWVERSION）＋ UPDLOCK</td><td>申請・仕訳の同時更新を検知する仕組みが既に実装済み</td><td>同時利用者が増えても上書き事故が起きにくい</td></tr>
+<tr><td>採番の MERGE ... WITH (HOLDLOCK)</td><td>同時実行でも伝票番号が重複しない</td><td>3,000名の同時申請でも番号の整合が保てる</td></tr>
+<tr><td>パラメータ化クエリの徹底</td><td>文字列連結による SQL 組み立てをしていない</td><td>SQL インジェクションの主要経路が塞がっている</td></tr>
+<tr><td>権限の二重チェック</td><td>画面を隠すだけでなく各サービスで権限を再確認</td><td>利用者が増えても権限逸脱が起きにくい</td></tr>
+<tr><td>監査ログ</td><td>ログイン・承認・仕訳・締め・マスタ変更を記録</td><td>SIEM（Sentinel）へ取り込む素地がある</td></tr>
+<tr><td>証憑の SHA-256 記録とフォルダ ACL ロック</td><td>改ざん・誤削除の抑止</td><td>クラウドのファイル共有でもそのまま踏襲できる</td></tr>
+<tr><td>EDI の排他制御</td><td><code>UPDATE TOP (1) ... OUTPUT</code> で 1 件ずつ確保</td><td>複数ホストで動かしても二重処理しない</td></tr>
+</tbody>
+</table>
+
+<h3>2-2. 大規模化にあたっての制約</h3>
+<table>
+<thead><tr><th style="width:24%">制約</th><th>内容</th><th style="width:34%">本設計での対応</th></tr></thead>
+<tbody>
+<tr><td>2 層（クライアント／サーバー）構成</td><td>WinForms から ADO.NET で直接 SQL Server を呼ぶ。画面 1 操作で複数回の往復が発生する</td><td>アプリの実行を Azure 内に置き、画面のみを配信する（AVD RemoteApp）。往復遅延を 1ms 未満に保つ</td></tr>
+<tr><td>SQL Server Express の上限</td><td>データベース 10GB／メモリ 約1.4GB／CPU 1ソケット</td><td>SQL Server 2022 Standard へ変更。Express では 3,000名規模のデータ量に到底足りない</td></tr>
+<tr><td>証憑がファイルシステム上にある</td><td>保管フォルダへ Windows の ACL を直接設定している</td><td>SMB でマウントできる保管先が必要（Azure Files の AD DS 認証、またはファイルサーバー VM）</td></tr>
+<tr><td>Entra ID サインインが任意機能</td><td>既定はローカルのパスワード認証（PBKDF2）</td><td><code>allowPasswordLogin = false</code> で Entra ID に一本化。緊急用アカウントのみ例外</td></tr>
+<tr><td>Entra ID の実テナント検証が未了</td><td>設計書 20-2 に「実テナントに対するサインインは未検証」と明記</td><td>移行の最初の工程で検証テナントによる疎通確認を必須とする</td></tr>
+<tr><td>アプリ更新の配布</td><td>install.cmd による端末ごとのインストール</td><td>ゴールデンイメージ 1 本の差し替えに置き換える（3,000台への配布作業が発生しない）</td></tr>
+<tr><td>EdiRunner のスケジュール実行</td><td>Windows タスクスケジューラ前提</td><td>ユーティリティ VM に集約。実行ホストは 1 台に固定</td></tr>
+<tr><td>電子帳簿保存法の要件</td><td>設計書 39-1 で「満たすかは未検証」と明記</td><td>インフラ側で WORM 保管とタイムスタンプ相当の証跡は用意するが、法令要件の充足判断は本書の範囲外</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s3">
+<h2>3. 利用者数とトランザクション量の想定</h2>
+<p>実データがないため、従業員 3,000名の一般的な企業（本社＋支社、購買・販売・工事または製造の業務を持つ）を想定して設定しています。
+以降のサイジングと費用はすべてこの数値を基準にしています。</p>
+
+<h3>3-1. 利用者</h3>
+<table>
+<thead><tr><th style="width:34%">区分</th><th class="n" style="width:14%">人数</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>一般（EMPLOYEE）</td><td class="n">2,600</td><td>経費申請・汎用申請・掲示板・作業依頼</td></tr>
+<tr><td>部門長（MANAGER）</td><td class="n">280</td><td>上記＋自部門の承認、予算・予実の参照</td></tr>
+<tr><td>経理（ACCOUNTING）</td><td class="n">45</td><td>仕訳・支払・帳票・月次締め・決算・税務申告</td></tr>
+<tr><td>役員（EXECUTIVE）</td><td class="n">25</td><td>高額申請の承認、経営ダッシュボード</td></tr>
+<tr><td>システム管理者（ADMIN）</td><td class="n">10</td><td>マスタ保守・監査ログ・承認の代行</td></tr>
+<tr><td>協力会社・監査法人</td><td class="n">40</td><td>期間・機能を限定した参照</td></tr>
+<tr class="sub"><td>合計</td><td class="n">3,000</td><td>—</td></tr>
+</tbody>
+</table>
+
+<h3>3-2. 同時接続の想定</h3>
+<table>
+<thead><tr><th style="width:34%">時間帯</th><th class="n" style="width:18%">同時セッション</th><th class="n" style="width:14%">率</th><th>根拠</th></tr></thead>
+<tbody>
+<tr><td>ピーク（月末月初・給与日）</td><td class="n">750</td><td class="n">25%</td><td>経費申請の締切と承認が集中する。日本企業では月末 2〜3 日に申請が偏る</td></tr>
+<tr><td>平常時の営業時間（8:00〜19:00）</td><td class="n">350</td><td class="n">12%</td><td>常時使うのは経理・購買・工務。一般社員は都度利用</td></tr>
+<tr><td>夜間・休日</td><td class="n">20</td><td class="n">0.7%</td><td>EDI 取込・夜間バッチ・一部の残業</td></tr>
+</tbody>
+</table>
+
+<h3>3-3. 年間トランザクション量</h3>
+<table>
+<thead><tr><th style="width:30%">対象</th><th class="n" style="width:16%">月間</th><th class="n" style="width:16%">年間</th><th>備考</th></tr></thead>
+<tbody>
+<tr><td>経費申請（ヘッダ）</td><td class="n">6,000</td><td class="n">72,000</td><td>1人あたり月 2 件</td></tr>
+<tr><td>経費明細</td><td class="n">24,000</td><td class="n">288,000</td><td>1 申請あたり 4 行</td></tr>
+<tr><td>汎用申請（稟議・購買・出張・押印・休暇）</td><td class="n">4,500</td><td class="n">54,000</td><td>1人あたり月 1.5 件</td></tr>
+<tr><td>承認タスク</td><td class="n">26,000</td><td class="n">312,000</td><td>1 申請あたり平均 2.5 ステップ</td></tr>
+<tr><td>見積 → 発注 → 検収</td><td class="n">800 / 1,500 / 1,500</td><td class="n">9,600 / 18,000 / 18,000</td><td>購買部門・工務部門</td></tr>
+<tr><td>請求書 → 入金</td><td class="n">2,000 / 1,800</td><td class="n">24,000 / 21,600</td><td>販売側</td></tr>
+<tr><td>仕訳（ヘッダ）</td><td class="n">25,000</td><td class="n">300,000</td><td>自動起票＋手入力</td></tr>
+<tr><td>仕訳明細</td><td class="n">75,000</td><td class="n">900,000</td><td>1 伝票あたり 3 行</td></tr>
+<tr><td>給与明細</td><td class="n">3,000</td><td class="n">36,000</td><td>賞与を含め年 14 回</td></tr>
+<tr><td>証憑ファイル</td><td class="n">10,000 件 / 約4GB</td><td class="n">120,000 件 / 約48GB</td><td>1 ファイル平均 400KB（領収書の写真・PDF）</td></tr>
+<tr><td>EDI 取込</td><td class="n">60 回</td><td class="n">720 回</td><td>発注・検収データ。1 回あたり数百〜数千行</td></tr>
+<tr><td>監査ログ</td><td class="n">約 250,000</td><td class="n">約 3,000,000</td><td>ログイン・承認・仕訳・締め・マスタ変更</td></tr>
+</tbody>
+</table>
+
+<h3>3-4. データ量の見積り</h3>
+<table>
+<thead><tr><th style="width:30%">対象</th><th class="n" style="width:16%">初年度</th><th class="n" style="width:16%">7年後</th><th>設計値</th></tr></thead>
+<tbody>
+<tr><td>業務データ（トランザクション63表）</td><td class="n">約 40GB</td><td class="n">約 280GB</td><td rowspan="3">データ 1TiB／ログ 256GiB<br>（Premium SSD v2・拡張可能）</td></tr>
+<tr><td>インデックス・統計</td><td class="n">約 15GB</td><td class="n">約 110GB</td></tr>
+<tr><td>マスタ・システム</td><td class="n">約 5GB</td><td class="n">約 10GB</td></tr>
+<tr><td>証憑ファイル</td><td class="n">約 48GB</td><td class="n">約 340GB</td><td>1TiB のファイル共有</td></tr>
+<tr><td>FSLogix プロファイル</td><td class="n">約 3TiB</td><td class="n">約 3TiB</td><td>3,000名 × 1GiB。RemoteApp 単体配信のため小さい</td></tr>
+</tbody>
+</table>
+<p class="small">1 日あたりの書き込み量はおよそ 1〜2GB 程度で、IOPS の要求は高くありません。ボトルネックになるのは同時セッション数（CPU とメモリ）であり、ディスク性能ではないという前提でサイジングしています。</p>
+</section>
+
+<section id="s4">
+<h2>4. デプロイメント方式の比較と選定</h2>
+<p>WinForms の 2 層構成をどう 3,000名へ届けるかで、インフラ費用も運用も大きく変わります。3 案を比較しました。</p>
+
+<table>
+<thead><tr><th style="width:16%">観点</th><th style="width:28%">案A：AVD RemoteApp<br>（<strong>採用</strong>）</th><th style="width:28%">案B：既存 PC へ配布＋閉域接続</th><th style="width:28%">案C：Web アプリへ再構築</th></tr></thead>
+<tbody>
+<tr><td>方式</td><td>Azure 内のセッションホストでアプリを実行し、画面だけを配信</td><td>3,000台の PC にアプリを配布し、ExpressRoute 経由で Azure の SQL Server へ接続</td><td>ASP.NET Core などへ書き換えて 3 層化</td></tr>
+<tr><td>体感速度</td><td>◎ DB との往復 1ms 未満</td><td>△ 拠点〜Azure 間の往復が毎回乗る。支社・在宅では劣化が顕著</td><td>◎</td></tr>
+<tr><td>アプリ改修</td><td>小（マルチセッション対応、パス・ログの分離）</td><td>小（接続文字列と証憑パスの変更）</td><td>特大（全画面の作り直し）</td></tr>
+<tr><td>配布・更新</td><td>◎ イメージ 1 本の差し替え</td><td>△ 3,000台への配布管理が必要</td><td>◎</td></tr>
+<tr><td>端末へのデータ残存</td><td>◎ なし（画面のみ）</td><td>× 証憑・CSV 出力が端末に残る</td><td>○</td></tr>
+<tr><td>在宅・出張対応</td><td>◎ インターネットから直接（受信ポート開放なし）</td><td>△ VPN 必須。遅延がさらに増える</td><td>◎</td></tr>
+<tr><td>年間費用（試算）</td><td>約 3,300 万円</td><td>約 2,770 万円</td><td>本書では試算せず（再構築費が支配的）</td></tr>
+<tr><td>導入までの期間</td><td>中</td><td>短</td><td>長（年単位）</td></tr>
+</tbody>
+</table>
+
+<div class="note blue"><strong>案 A を採用する理由。</strong>案 B は年間で約 530 万円安くなりますが、
+①画面 1 操作あたり複数回の往復が広域回線に乗るため支社・在宅で体感が明確に劣化する、
+②3,000台への配布管理という別のコスト（人件費）が発生する、
+③証憑・CSV・帳票が端末側に残るためランサムウェア対策の要件と相反する、という 3 点で要件を満たしません。
+特に③は「セキュリティ構成は強度にする」という要件に直接反します。差額 530 万円は、配布管理の人件費と端末側インシデントのリスクで容易に相殺されると判断しました。</div>
+</section>
+
+<section id="s5">
+<h2>5. 全体アーキテクチャ</h2>
+<p>構成の全体像は別紙「インフラ構成図」の図1を参照してください。ここでは構成要素の一覧を示します。</p>
+<table>
+<thead><tr><th style="width:16%">層</th><th style="width:26%">構成要素</th><th style="width:18%">SKU / 数量</th><th>役割</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">クライアント実行</td><td>AVD セッションホスト</td><td>D8as_v5 × 最大50台（自動スケール）</td><td>ExpenseAccounting.App を RemoteApp として実行</td></tr>
+<tr><td>FSLogix プロファイル共有</td><td>Azure Files SSD 3TiB</td><td>利用者ごとの設定・一時ファイル</td></tr>
+<tr><td>AVD 制御プレーン</td><td>Microsoft 管理</td><td>接続の仲介。サービス自体の課金なし</td></tr>
+<tr><td rowspan="3">データ</td><td>SQL Server 2022 Standard</td><td>E8ds_v5 × 2（AZ1／AZ2）</td><td>Always On 可用性グループ（同期コミット・自動フェールオーバー）</td></tr>
+<tr><td>データベースディスク</td><td>Premium SSD v2 1,792GiB × 2</td><td>データ／ログ／バックアップ領域</td></tr>
+<tr><td>証憑ファイル共有</td><td>Azure Files SSD 1TiB</td><td>設計書 17 章の証憑保管フォルダ</td></tr>
+<tr><td rowspan="3">業務・基盤</td><td>AD ドメインコントローラー</td><td>D2as_v5 × 2</td><td>セッションホストのドメイン参加、Azure Files の NTFS ACL</td></tr>
+<tr><td>ユーティリティ VM</td><td>D4as_v5 × 2</td><td>EdiRunner・運用ジョブ・帳票出力</td></tr>
+<tr><td>BI 分析用 SQL VM</td><td>D8as_v5 × 1（夜間中心）</td><td>設計書 37 章「分析用データのコピー」の写し先</td></tr>
+<tr><td rowspan="4">ネットワーク</td><td>Azure Firewall Premium</td><td>1</td><td>IDPS・TLS 検査・URL フィルター。送信は既定拒否</td></tr>
+<tr><td>Azure Bastion</td><td>Standard × 1</td><td>運用者の唯一の管理経路</td></tr>
+<tr><td>ExpressRoute</td><td>1Gbps（Standard・従量）＋ ErGw2AZ</td><td>オンプレミス DC との閉域接続</td></tr>
+<tr><td>S2S VPN</td><td>VpnGw2AZ × 1</td><td>ExpressRoute 障害時の副経路</td></tr>
+<tr><td rowspan="3">保護</td><td>Recovery Services コンテナー</td><td>不変・ロック済み（別サブスクリプション）</td><td>多段階バックアップの中核</td></tr>
+<tr><td>Azure Site Recovery</td><td>7 VM</td><td>Japan West への待機複製</td></tr>
+<tr><td>Blob 不変ストレージ</td><td>Archive 層・WORM 7年</td><td>長期保管（法定保存期間）</td></tr>
+<tr><td rowspan="4">セキュリティ</td><td>Microsoft Entra ID</td><td>P1（全社）＋ P2（特権100名）</td><td>SSO・多要素認証・条件付きアクセス・PIM</td></tr>
+<tr><td>Microsoft Defender for Cloud</td><td>Servers P2／SQL／Storage／Key Vault</td><td>EDR・脆弱性管理・ファイル整合性監視</td></tr>
+<tr><td>Microsoft Sentinel</td><td>分析ログ 8GB/日＋補助ログ 20GB/日</td><td>SIEM。監査ログと Entra サインインを相関</td></tr>
+<tr><td>Azure Key Vault Premium</td><td>1</td><td>SQL TDE の顧客管理キー（HSM 保護）</td></tr>
+</tbody>
+</table>
+
+<h3>5-1. 可用性の目標</h3>
+<table>
+<thead><tr><th style="width:24%">項目</th><th style="width:16%">目標</th><th>実現手段</th></tr></thead>
+<tbody>
+<tr><td>稼働率（同一リージョン）</td><td>99.9% 以上</td><td>可用性ゾーンをまたぐ AVD ホストプールと SQL 可用性グループ</td></tr>
+<tr><td>目標復旧時点（RPO）</td><td>15 分</td><td>SQL トランザクションログの 15 分ごとのバックアップ</td></tr>
+<tr><td>目標復旧時間（RTO）— 同一リージョン</td><td>数分</td><td>可用性グループの自動フェールオーバー（分散ネットワーク名）</td></tr>
+<tr><td>目標復旧時間（RTO）— リージョン障害</td><td>4 時間</td><td>Azure Site Recovery のフェールオーバー＋ AVD ホストの再作成</td></tr>
+<tr><td>目標復旧時間（RTO）— ランサムウェア被災</td><td>24 時間</td><td>隔離環境への復元。半期ごとの復旧演習で実測</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s6">
+<h2>6. コンピュート設計（AVD セッションホスト）</h2>
+
+<h3>6-1. サイジング</h3>
+<table>
+<thead><tr><th style="width:30%">項目</th><th style="width:22%">値</th><th>根拠</th></tr></thead>
+<tbody>
+<tr><td>OS</td><td>Windows 11 Enterprise マルチセッション</td><td>1 台の VM で複数利用者を収容する。ライセンスは M365 E3 以上に含まれる利用権を使用</td></tr>
+<tr><td>VM サイズ</td><td>D8as_v5（8 vCPU / 32GiB）</td><td>Microsoft のセッションホスト推奨（マルチセッションは 6〜24 vCPU）の範囲内。8 vCPU は障害時の影響範囲も適度</td></tr>
+<tr><td>1 台あたりの収容</td><td>16 セッション</td><td>業務アプリ 1 本のみを配信する軽負荷想定（1 セッションあたり 0.5 vCPU / 2GiB）。余裕を見た保守的な値</td></tr>
+<tr><td>ピーク時の台数</td><td>47 台（＋予備 3 台 ＝ 50 台）</td><td>750 セッション ÷ 16</td></tr>
+<tr><td>OS ディスク</td><td>Ephemeral OS Disk</td><td>状態を持たない構成のため課金なし。VM の一時ディスク領域を使用</td></tr>
+<tr><td>負荷分散方式</td><td>幅優先（Breadth-first）</td><td>体感速度を優先。深さ優先はコストを優先する場合に切り替え</td></tr>
+<tr><td>ゾーン配置</td><td>AZ1／AZ2／AZ3 に分散</td><td>1 ゾーン障害でも 2/3 の収容力を維持</td></tr>
+</tbody>
+</table>
+
+<h3>6-2. 自動スケール（スケーリングプラン）</h3>
+<table>
+<thead><tr><th style="width:26%">時間帯</th><th class="n" style="width:14%">稼働台数</th><th class="n" style="width:14%">収容</th><th>備考</th></tr></thead>
+<tbody>
+<tr><td>平日 8:00〜19:00</td><td class="n">平均 30</td><td class="n">480</td><td>ランプアップ 7:30。月末月初は最大 50 台まで自動増設</td></tr>
+<tr><td>平日 19:00〜8:00</td><td class="n">6</td><td class="n">96</td><td>夜間残業・EDI 取込</td></tr>
+<tr><td>土日祝</td><td class="n">4</td><td class="n">64</td><td>最小構成</td></tr>
+</tbody>
+</table>
+<p>この稼働プロファイルで、月間の VM 稼働時間は <strong>約 9,744 時間</strong>（平均 13.4 台相当）になります。常時 50 台を動かした場合の 36,500 時間に対して約 27% であり、自動スケールが費用に最も効く箇所です。</p>
+
+<h3>6-3. マルチセッションで必要になる配慮</h3>
+<ul>
+<li><strong>ログ・一時ファイルの出力先</strong>：同一 OS 上で複数利用者がアプリを同時起動するため、共通パスへの書き込みは競合します。<code>%LOCALAPPDATA%</code> 配下など利用者ごとの領域へ分離する改修が必要です。</li>
+<li><strong>証憑の一時展開先</strong>：添付ファイルのプレビューやコピー時の作業フォルダも同様です。</li>
+<li><strong>EDI のアプリ内定期実行</strong>：設計書 22-4 に「アプリを開いている間、1 分ごとに予定を確認する」とあります。経理・管理者が複数人ログインしている状態では複数のホストで起動しますが、実行対象を <code>UPDATE TOP (1) ... OUTPUT</code> で確保する仕組みがあるため二重処理は起きません。ただし運用の分かりやすさのため、<strong>アプリ内の定期実行は無効化し、EdiRunner に一本化</strong>することを推奨します。</li>
+<li><strong>ファイルダイアログとローカルドライブ</strong>：ドライブリダイレクトを制限するため、利用者は自分の PC のファイルを直接添付できません。証憑の添付経路（リダイレクト先の限定許可、または OneDrive 経由）を運用として決める必要があります。</li>
+</ul>
+</section>
+
+<section id="s7">
+<h2>7. データベース設計</h2>
+
+<h3>7-1. エディションと可用性方式</h3>
+<table>
+<thead><tr><th style="width:24%">項目</th><th style="width:26%">採用</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td>エディション</td><td>SQL Server 2022 Standard</td><td>本システムのデータベースは <code>ExpenseAccountingDb</code> の 1 つのみ。Standard の可用性グループは「1 グループにつき 1 データベース」の制約があるが、この構成なら収まる。Enterprise は従量課金で 1 コアあたり約 3.75 倍（¥59.745/時 対 ¥15.932/時）と差が大きい</td></tr>
+<tr><td>可用性</td><td>Always On 可用性グループ（2 ノード・同期コミット）</td><td>AZ1／AZ2 に分散。自動フェールオーバー</td></tr>
+<tr><td>接続方式</td><td>分散ネットワーク名（DNN）</td><td>ロードバランサーが不要になり、費用と構成の複雑さを削減できる。接続文字列に <code>MultiSubnetFailover=True</code> を付与</td></tr>
+<tr><td>クォーラム</td><td>クラウド監視（ストレージアカウント）</td><td>3 台目のノードを立てずに済む</td></tr>
+<tr><td>VM サイズ</td><td>E8ds_v5（8 vCPU / 64GiB）</td><td>メモリ最適化。SQL Server はコア課金のため「メモリ多め・コア少なめ」が費用効率で有利</td></tr>
+</tbody>
+</table>
+<div class="note"><strong>Enterprise を選ぶ場合。</strong>読み取り可能なセカンダリ（BI 用の参照分散）や、複数データベースをまとめた可用性グループが必要になったときは Enterprise が要ります。その場合、SQL ライセンスだけで年間約 <strong>837 万円 × 2 ノード</strong>（8 vCPU・従量課金）が加算されます。既存の SQL Server ライセンス（ソフトウェアアシュアランス付き）があれば Azure Hybrid Benefit で持ち込めるため、既存資産の有無を先に確認する価値があります。</div>
+
+<h3>7-2. ストレージ構成（1 ノードあたり）</h3>
+<table>
+<thead><tr><th style="width:24%">用途</th><th style="width:22%">構成</th><th class="n" style="width:12%">容量</th><th>備考</th></tr></thead>
+<tbody>
+<tr><td>データファイル</td><td>Premium SSD v2</td><td class="n">1,024 GiB</td><td>7年分＋成長余地。オンラインで拡張可能</td></tr>
+<tr><td>トランザクションログ</td><td>Premium SSD v2</td><td class="n">256 GiB</td><td>書き込み遅延を優先</td></tr>
+<tr><td>バックアップ一時領域</td><td>Premium SSD v2</td><td class="n">512 GiB</td><td>コンテナー転送前のステージング</td></tr>
+<tr><td>tempdb</td><td>ローカル NVMe（一時ディスク）</td><td class="n">—</td><td>E8ds_v5 の一時ディスクを使用。課金対象外</td></tr>
+</tbody>
+</table>
+
+<h3>7-3. データベース側の設定</h3>
+<ul>
+<li><strong>TDE（透過的データ暗号化）</strong>：Key Vault Premium の顧客管理キー（HSM 保護）を使用。バックアップファイルも暗号化される。</li>
+<li><strong>接続の暗号化</strong>：<code>Encrypt=True; TrustServerCertificate=False</code>。証明書はドメイン CA から発行。</li>
+<li><strong>認証</strong>：アプリからの接続はマネージド ID または gMSA。設計書 13-3 の「接続文字列にパスワードを保存しない」方針をそのまま維持。</li>
+<li><strong>復旧モデル</strong>：完全復旧モデル（15 分ごとのログバックアップの前提）。</li>
+<li><strong>監査</strong>：SQL Server Audit で DDL・権限変更・失敗ログインを記録し、Sentinel へ転送。</li>
+<li><strong>メンテナンス</strong>：インデックス再構成と統計更新を週次で実行。設計書 3 章のトランザクション 63 表のうち、<code>t_journal_line</code>・<code>t_approval_task</code>・<code>t_audit_log</code> が肥大化しやすい。</li>
+</ul>
+</section>
+
+<section id="s8">
+<h2>8. ストレージ設計</h2>
+<table>
+<thead><tr><th style="width:22%">用途</th><th style="width:24%">サービス／構成</th><th class="n" style="width:10%">容量</th><th>設計上の要点</th></tr></thead>
+<tbody>
+<tr><td>証憑保管（設計書17章）</td><td>Azure Files（SSD・AD DS 認証）</td><td class="n">1 TiB</td><td>NTFS ACL による「Users グループへの書き込み・削除の拒否」をそのまま設定できる想定。Private Endpoint 経由のみ。ソフト削除 14 日。<strong>ACL 拒否設定の実挙動は要検証</strong></td></tr>
+<tr><td>FSLogix プロファイル</td><td>Azure Files（SSD）</td><td class="n">3 TiB</td><td>3,000名 × 1GiB。RemoteApp 単体配信のため小容量で足りる。プロファイルの肥大化を防ぐため、Office キャッシュは含めない</td></tr>
+<tr><td>データベース</td><td>Premium SSD v2</td><td class="n">3,584 GiB</td><td>2 ノード分。IOPS とスループットを容量と独立に調整できる</td></tr>
+<tr><td>BI 分析用</td><td>Premium SSD v2</td><td class="n">512 GiB</td><td>設計書 37-2 のとおり毎回作り直すため、索引・制約は作らない</td></tr>
+<tr><td>バックアップ（第1〜4段）</td><td>Recovery Services コンテナー（GRS）</td><td class="n">約 13 TB</td><td>別サブスクリプション。不変ロック＋複数ユーザー承認</td></tr>
+<tr><td>長期保管（第5段）</td><td>Blob 不変ストレージ（Archive・GRS）</td><td class="n">約 17 TB</td><td>時間ベースの保持ポリシーで 7 年。書き込み後は誰も上書き・削除できない</td></tr>
+</tbody>
+</table>
+<div class="note"><strong>証憑保管先の選択について。</strong>設計書 17-2 は保管フォルダに対して <code>Delete</code>・<code>WriteData</code>・<code>ChangePermissions</code>・<code>TakeOwnership</code> などを拒否する ACL を設定します。Azure Files は AD DS 認証で NTFS ACL をサポートしますが、拒否 ACL と所有権取得の拒否がローカルディスクと同一に振る舞うかは実機で確認していません。移行時の検証項目として最上位に置き、期待どおり動かない場合は<strong>ファイルサーバー VM（Windows Server ＋ Premium SSD v2）へ切り替える</strong>ことを前提にしてください。VM 2 台構成に変えた場合、年間で約 90 万円の増加になります。</div>
+</section>
+
+<section id="s9">
+<h2>9. ネットワーク設計</h2>
+
+<h3>9-1. アドレス設計</h3>
+<table>
+<thead><tr><th style="width:26%">VNet／サブネット</th><th style="width:20%">CIDR</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>ハブ VNet</td><td>10.10.0.0/16</td><td>境界防御と出入口</td></tr>
+<tr><td>　AzureFirewallSubnet</td><td>10.10.1.0/26</td><td>Azure Firewall Premium</td></tr>
+<tr><td>　AzureBastionSubnet</td><td>10.10.1.64/26</td><td>Azure Bastion</td></tr>
+<tr><td>　GatewaySubnet</td><td>10.10.1.128/26</td><td>ExpressRoute GW ／ VPN GW</td></tr>
+<tr><td>　共有サービス</td><td>10.10.2.0/24</td><td>Private DNS リゾルバー、管理用</td></tr>
+<tr><td>アプリ実行 VNet</td><td>10.10.16.0/20</td><td>AVD セッションホスト（最大 50 台＋増設余地）</td></tr>
+<tr><td>データ・業務 VNet</td><td>10.10.32.0/20</td><td>SQL・DC・ユーティリティ・BI・Private Endpoint</td></tr>
+<tr><td>Japan West（DR）</td><td>10.20.0.0/16</td><td>同一構成を縮退で用意</td></tr>
+</tbody>
+</table>
+
+<h3>9-2. 通信制御の原則</h3>
+<ol>
+<li><strong>受信は開けない。</strong>AVD は利用者端末からの送信接続（443）だけで成立するため、インターネットからの受信ポートを一切開放しません。VM にパブリック IP を付与しません。</li>
+<li><strong>内部は最小限。</strong>TCP 1433 は AVD サブネットのアプリケーションセキュリティグループからのみ許可します。SMB 445 も同様です。</li>
+<li><strong>送信も許可リスト。</strong>すべての送信を Azure Firewall Premium 経由に強制（ユーザー定義ルート）し、必要な FQDN のみを許可します。IDPS と TLS 検査を有効化します。</li>
+<li><strong>PaaS は閉域経由に固定。</strong>Storage・Key Vault・Backup・Monitor はすべて Private Endpoint 経由とし、公開エンドポイントを無効化します。</li>
+<li><strong>管理経路は 1 本。</strong>運用者の RDP は Azure Bastion のみ。PIM による時間制限付き昇格が承認された場合だけ通ります。</li>
+</ol>
+<p>個別の許可経路は別紙「インフラ構成図」の図4を参照してください。</p>
+
+<h3>9-3. オンプレミス接続</h3>
+<table>
+<thead><tr><th style="width:22%">経路</th><th style="width:22%">構成</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>主経路</td><td>ExpressRoute 1Gbps（Standard・従量課金）＋ ErGw2AZ</td><td>AD 複製、EDI ファイルの受け渡し、社内 LAN からの AVD 接続</td></tr>
+<tr><td>副経路</td><td>サイト間 VPN（VpnGw2AZ）</td><td>ExpressRoute 障害時に自動で切り替わる。帯域は落ちるが業務は継続できる</td></tr>
+</tbody>
+</table>
+<p class="small">ExpressRoute の通信事業者側の回線費用は Azure の課金とは別です。本試算では月 25 万円（1Gbps）と置いていますが、実際は事業者・拠点・冗長構成によって幅があるため、<strong>個別の見積りが必要</strong>です。</p>
+</section>
+
+<section id="s10">
+<h2>10. ID・認証設計（Entra ID SSO を必須要件として）</h2>
+
+<h3>10-1. 認証の流れ</h3>
+<p>別紙「インフラ構成図」の図3を参照してください。認証は 2 段階で行われます。</p>
+<ol>
+<li><strong>AVD への接続</strong>：Entra ID で認証し、条件付きアクセスの評価を通過したものだけがセッションホストへ到達します。</li>
+<li><strong>業務アプリへのサインイン</strong>：設計書 20 章の MSAL.NET によるサインインをそのまま使用します。<code>m_user.EntraObjectId</code> とオブジェクト ID を突き合わせ、一致しなければ拒否します。</li>
+</ol>
+
+<h3>10-2. 条件付きアクセスのポリシー</h3>
+<table>
+<thead><tr><th style="width:8%">#</th><th style="width:30%">ポリシー</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>全利用者に多要素認証を必須</td><td>認証強度は「フィッシング耐性」を推奨（FIDO2 / Windows Hello for Business / 証明書）</td></tr>
+<tr><td>2</td><td>準拠デバイスを要求</td><td>Intune で管理された端末、または Entra ハイブリッド参加端末のみ</td></tr>
+<tr><td>3</td><td>場所による制限</td><td>日本国内からのみ。海外出張は例外申請で期間限定の許可</td></tr>
+<tr><td>4</td><td>リスクベース</td><td>サインインリスク「中」以上でブロック、ユーザーリスク「中」以上でパスワード変更を要求</td></tr>
+<tr><td>5</td><td>管理者の保護</td><td>特権ロールは PIM による時間制限付き昇格のみ。昇格時に再度の多要素認証と承認を要求</td></tr>
+<tr><td>6</td><td>協力会社・監査法人</td><td>ゲストとして招待し、期間・時間帯・アクセス先アプリを限定</td></tr>
+<tr><td>7</td><td>セッションの継続評価</td><td>継続的アクセス評価（CAE）を有効化。無効化されたアカウントを即座に遮断</td></tr>
+<tr><td>8</td><td>ブレークグラス</td><td>緊急用アカウント 2 つを条件付きアクセスの対象外とし、資格情報は封緘して金庫保管。使用時は必ずアラート</td></tr>
+</tbody>
+</table>
+
+<h3>10-3. アプリ側の設定</h3>
+<table>
+<thead><tr><th style="width:32%">設定</th><th style="width:16%">値</th><th>意味</th></tr></thead>
+<tbody>
+<tr><td><code>entraId.tenantId</code> / <code>clientId</code></td><td>実テナントの値</td><td>アプリケーション登録が必要。リダイレクト URI は <code>http://localhost</code>（モバイル／デスクトップ）</td></tr>
+<tr><td><code>entraId.allowPasswordLogin</code></td><td><strong>false</strong></td><td>ローカルのパスワード認証を閉じ、Entra ID に一本化する</td></tr>
+<tr><td><code>entraId.autoLinkByEmail</code></td><td>false（推奨）</td><td>3,000名分は人事マスタと突き合わせて一括で紐づける。自動紐づけは同姓同名・メール再利用時の誤紐づけリスクがある</td></tr>
+<tr><td>ロール・部門</td><td>本システムのマスタで管理</td><td>設計書 20-2 のとおり Entra ID のグループは参照しない。人事異動時の反映手順を運用として決める必要がある</td></tr>
+</tbody>
+</table>
+<div class="note red"><strong>要注意事項。</strong>設計書 20-2 に「実テナントに対するサインインは、アプリケーション登録が必要なため未検証」と明記されています。
+必須要件が未検証の機能に依存するため、<strong>移行計画の最初の工程で検証テナントによる疎通確認を行い、そこで成立を確認してから後続の設計を確定させる</strong>必要があります。
+もし MSAL のパブリッククライアントが AVD 上（リモートセッション内の既定ブラウザー）で期待どおり動作しない場合は、ブローカー（WAM）経由の認証への切り替えを検討することになります。</div>
+</section>
+
+<section id="s11">
+<h2>11. セキュリティ設計</h2>
+<p>「強度な構成」という要件に対して、層ごとに何を置くかを整理します。</p>
+
+<h3>11-1. 層別の対策</h3>
+<table>
+<thead><tr><th style="width:16%">層</th><th style="width:30%">対策</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">ID</td><td>Entra ID P1（全社）</td><td>SSO・条件付きアクセス・多要素認証。M365 E3 に含まれる</td></tr>
+<tr><td>Entra ID P2（特権100名）</td><td>PIM（時間制限付き昇格）・Identity Protection（リスク検知）</td></tr>
+<tr><td>管理者アカウントの分離</td><td>日常業務用と管理用を別アカウントに。管理用は専用端末からのみ</td></tr>
+<tr><td rowspan="4">ネットワーク</td><td>Azure Firewall Premium</td><td>IDPS（侵入検知・防止）、TLS 検査、URL フィルター、既定拒否の送信ポリシー</td></tr>
+<tr><td>NSG ＋ ASG</td><td>サブネット間はアプリケーションセキュリティグループ単位で制御</td></tr>
+<tr><td>Private Endpoint</td><td>PaaS の公開エンドポイントをすべて無効化</td></tr>
+<tr><td>受信ポートなし</td><td>インターネットからの受信を一切開放しない</td></tr>
+<tr><td rowspan="5">エンドポイント<br>（セッションホスト）</td><td>Defender for Endpoint（P2 に内包）</td><td>EDR。挙動ベースの検知とネットワーク隔離</td></tr>
+<tr><td>WDAC／AppLocker</td><td>実行を許可リスト方式に。未署名バイナリと LOLBins を遮断</td></tr>
+<tr><td>攻撃面の削減規則（ASR）</td><td>Office マクロ・スクリプトからの子プロセス生成をブロック</td></tr>
+<tr><td>画面キャプチャ保護・透かし</td><td>画面撮影による情報持ち出しを抑止</td></tr>
+<tr><td>使い捨て構成</td><td>Ephemeral OS Disk。月次でイメージから再作成し、永続的な足場を作らせない</td></tr>
+<tr><td rowspan="4">サーバー</td><td>Defender for Servers P2</td><td>脆弱性管理、ファイル整合性監視、Just-in-Time アクセス、適応型アプリケーション制御</td></tr>
+<tr><td>Defender for SQL</td><td>SQL インジェクション検知、異常なアクセスパターンの検知、脆弱性評価</td></tr>
+<tr><td>トラステッド起動</td><td>セキュアブート・vTPM・起動時の整合性監視</td></tr>
+<tr><td>Update Manager</td><td>月次パッチを定期スケジュールで適用。適用状況を可視化</td></tr>
+<tr><td rowspan="3">データ</td><td>SQL TDE（顧客管理キー）</td><td>Key Vault Premium（HSM）で鍵を管理。バックアップも暗号化</td></tr>
+<tr><td>ホストでの暗号化</td><td>保存データをプラットフォーム側で暗号化</td></tr>
+<tr><td>Defender for Storage</td><td>アップロードされた証憑のマルウェアスキャン、異常アクセス検知</td></tr>
+<tr><td rowspan="3">監視</td><td>Microsoft Sentinel</td><td>Entra サインイン、Firewall、Defender、アプリ監査ログを相関分析</td></tr>
+<tr><td>アプリ監査ログの取り込み</td><td>設計書 13-3 の監査ログ（承認・仕訳・締め・マスタ変更）を Sentinel へ転送し、業務不正の検知に使う</td></tr>
+<tr><td>Defender CSPM</td><td>構成のずれを継続的に検出。Azure Policy で逸脱を防止</td></tr>
+</tbody>
+</table>
+
+<h3>11-2. アプリ固有の検知シナリオ</h3>
+<p>Sentinel に業務監査ログを取り込むことで、インフラ側だけでは見えない兆候を検知できます。想定する分析ルールの例です。</p>
+<table>
+<thead><tr><th style="width:32%">シナリオ</th><th>検知の条件</th></tr></thead>
+<tbody>
+<tr><td>証憑の大量ダウンロード</td><td>1 人が短時間に通常の 10 倍以上の証憑を参照した</td></tr>
+<tr><td>締め後の仕訳操作</td><td>月次締め済みの期間に対する仕訳の取消・再起票が発生した</td></tr>
+<tr><td>承認の代行の濫用</td><td>システム管理者による承認代行が短期間に集中した</td></tr>
+<tr><td>権限の自己昇格</td><td>マスタ保守で自分のロールを変更した</td></tr>
+<tr><td>深夜・休日の支払確定</td><td>営業時間外に全銀振込データが出力された</td></tr>
+<tr><td>証憑の整合性エラー</td><td>SHA-256 の不一致（設計書 17-3）が短期間に多発した</td></tr>
+<tr><td>ログインの地理的異常</td><td>Entra サインインの位置情報が短時間に大きく移動した</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s12">
+<h2>12. バックアップ設計（多段階・ランサムウェア対策）</h2>
+<p>詳細は別紙「インフラ構成図」の図2を参照してください。ここでは各段の仕様を表にします。</p>
+
+<h3>12-1. 段階の一覧</h3>
+<table>
+<thead><tr><th style="width:6%">段</th><th style="width:18%">対象</th><th style="width:18%">頻度・保持</th><th style="width:20%">保管先</th><th>ランサムウェアに対する役割</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>SQL データベース</td><td>ログ 15分／差分 日次／フル 週次・保持 35日</td><td>本番リージョンのコンテナー</td><td>暗号化された直前の時点まで巻き戻す（RPO 15分）</td></tr>
+<tr><td>2</td><td>VM・ファイル共有</td><td>日次スナップショット・保持 30日</td><td>本番リージョン／ソフト削除 14日</td><td>誤削除・誤更新からの即時復旧</td></tr>
+<tr><td>3</td><td>1・2 の複製</td><td>継続・保持 365日</td><td><strong>別サブスクリプションの不変コンテナー</strong></td><td>本番の管理者権限では削除も保持期間短縮もできない。複数ユーザー承認（Resource Guard）を別テナントに配置</td></tr>
+<tr><td>4</td><td>3 の複製</td><td>継続（GRS）</td><td><strong>Japan West</strong></td><td>リージョン全体の被災・広域攻撃に対応</td></tr>
+<tr><td>5</td><td>月次フル＋証憑</td><td>月次・保持 7年</td><td><strong>Blob 不変ストレージ（WORM・Archive 層）</strong></td><td>時間ベースの保持ポリシーにより、書き込み後は誰も上書き・削除できない</td></tr>
+<tr><td>6</td><td>四半期時点のフル</td><td>四半期・保持 3年</td><td><strong>オフライン媒体（Data Box／テープ）</strong></td><td>ネットワークから物理的に切り離す。最終的な砦</td></tr>
+</tbody>
+</table>
+
+<h3>12-2. 攻撃を受けたときに効く仕組み</h3>
+<table>
+<thead><tr><th style="width:30%">攻撃の想定</th><th>この構成での挙動</th></tr></thead>
+<tbody>
+<tr><td>利用者端末が感染し、ファイル共有を暗号化しにくる</td><td>証憑フォルダは Users グループへの書き込みが ACL で拒否されている（設計書 17-2）。加えて端末からファイル共有へは到達できない（AVD 経由のみ）</td></tr>
+<tr><td>セッションホストが侵害される</td><td>使い捨て構成のためイメージから再作成。永続的な足場は残らない。WDAC で未署名バイナリの実行を遮断</td></tr>
+<tr><td>SQL Server が侵害され、データが暗号化される</td><td>15 分ごとのログバックアップから直前の時点へ復元。第3段以降のバックアップには手が届かない</td></tr>
+<tr><td><strong>本番サブスクリプションの全権管理者が奪われる</strong></td><td>第3段以降は別サブスクリプション・不変ロック・複数ユーザー承認により、削除も保持期間短縮も不可能。第6段はそもそもネットワーク上に存在しない</td></tr>
+<tr><td>バックアップ設定を無効化されそうになる</td><td>保持期間の短縮・不変設定の解除・論理削除の無効化は、いずれも別テナントの承認者の承認が必要（MUA）。試行自体がアラートになる</td></tr>
+<tr><td>時間をかけて潜伏し、古いバックアップまで汚染される</td><td>第5段（7年 WORM）と第6段（四半期オフライン）に汚染前の時点が残る。復旧演習で健全性を定期確認する</td></tr>
+</tbody>
+</table>
+
+<h3>12-3. 復旧演習</h3>
+<p>「復旧できることを確認していないバックアップ」は対策になりません。半期ごとに隔離環境（クリーンルーム）へ実際に復元し、次を確認して監査証跡として保存します。</p>
+<ul>
+<li>仕訳の貸借一致（設計書 8-2 の検証）</li>
+<li>試算表・貸借対照表のバランス（設計書 14-3 の DB 整合性テストと同じ観点）</li>
+<li>証憑の SHA-256 整合（設計書 17-3 の整合性チェック）</li>
+<li>申請と仕訳の整合、検収仕訳と債務の整合、請求と売上仕訳の整合</li>
+<li>目標復旧時間（RTO）の実測値</li>
+</ul>
+<p class="small">この確認項目は、本システムに <code>dotnet test</code> の DB 整合性テストが既に用意されている（設計書 14-3）ため、復旧後の検証をテスト実行として自動化できます。復旧演習の実施コストを下げられる、この設計の強みです。</p>
+</section>
+
+<section id="s13">
+<h2>13. 事業継続・災害対策</h2>
+<table>
+<thead><tr><th style="width:22%">障害の範囲</th><th style="width:14%">RTO</th><th style="width:12%">RPO</th><th>復旧の手順</th></tr></thead>
+<tbody>
+<tr><td>セッションホスト 1 台</td><td>即時</td><td>—</td><td>自動スケールが別ホストへ振り分ける。利用者は再接続のみ</td></tr>
+<tr><td>SQL プライマリノード</td><td>1〜2 分</td><td>0</td><td>可用性グループの自動フェールオーバー。分散ネットワーク名により接続文字列の変更は不要</td></tr>
+<tr><td>可用性ゾーン 1 つ</td><td>数分</td><td>0</td><td>残る 2 ゾーンで継続。収容力は 2/3 に低下</td></tr>
+<tr><td>Japan East リージョン全体</td><td>4 時間</td><td>15 分</td><td>Site Recovery で DC・SQL・ユーティリティを Japan West へフェールオーバー。AVD ホストプールはイメージから新規作成</td></tr>
+<tr><td>ランサムウェア被災</td><td>24 時間</td><td>15 分〜1 日</td><td>隔離環境を新規作成し、健全と判断した時点のバックアップから復元。DB 整合性テストで検証してから本番へ切り替え</td></tr>
+<tr><td>ExpressRoute 障害</td><td>数分</td><td>—</td><td>S2S VPN へ自動切替。インターネット経由の AVD 接続は影響を受けない</td></tr>
+</tbody>
+</table>
+<div class="note green"><strong>AVD 構成の副次的な利点。</strong>利用者は AVD にインターネットから接続できるため、本社が被災してもオフィスに依存せず業務を継続できます。またリージョン障害時に復旧すべき対象は「7 台のサーバーとデータ」だけで、3,000台のクライアントは復旧対象になりません。</div>
+</section>
+
+<section id="s14">
+<h2>14. 監視・運用設計</h2>
+<table>
+<thead><tr><th style="width:22%">領域</th><th style="width:26%">手段</th><th>監視項目</th></tr></thead>
+<tbody>
+<tr><td>インフラ</td><td>Azure Monitor / VM Insights</td><td>CPU・メモリ・ディスク遅延・ネットワーク。セッションホストは「セッションあたりのリソース」を追う</td></tr>
+<tr><td>AVD</td><td>AVD Insights</td><td>接続失敗率、接続にかかる時間、往復遅延、ホストあたりのセッション数、ログオン時間</td></tr>
+<tr><td>データベース</td><td>SQL Best Practices Assessment</td><td>待機事象、ブロッキング、デッドロック、可用性グループの同期遅延、ログ使用率</td></tr>
+<tr><td>業務</td><td>アプリ監査ログ → Sentinel</td><td>承認の滞留、EDI 取込の失敗、月次締めの完了、支払データの出力</td></tr>
+<tr><td>バックアップ</td><td>Backup レポート</td><td>ジョブの成否、保持ポリシーの逸脱、不変設定の変更試行</td></tr>
+<tr><td>セキュリティ</td><td>Defender for Cloud / Sentinel</td><td>セキュアスコア、脆弱性、インシデント、規定への準拠状況</td></tr>
+</tbody>
+</table>
+
+<h3>14-1. 運用作業の一覧</h3>
+<table>
+<thead><tr><th style="width:16%">頻度</th><th style="width:30%">作業</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>日次</td><td>バックアップ結果の確認</td><td>失敗があれば当日中に再実行</td></tr>
+<tr><td>日次</td><td>EDI 実行ログの確認</td><td>設計書 22-5 の失敗通知メールと突き合わせ</td></tr>
+<tr><td>週次</td><td>インデックス再構成・統計更新</td><td>肥大化しやすい表を優先</td></tr>
+<tr><td>月次</td><td>ゴールデンイメージの更新と展開</td><td>Windows Update ＋ アプリ更新をまとめて反映</td></tr>
+<tr><td>月次</td><td>セキュリティレビュー</td><td>セキュアスコア、未対応の推奨事項、PIM の昇格履歴</td></tr>
+<tr><td>四半期</td><td>オフライン退避</td><td>Data Box／テープへの書き出しと遠隔地保管</td></tr>
+<tr><td>四半期</td><td>アクセス権のレビュー</td><td>Entra ID のアクセスレビュー機能で棚卸し</td></tr>
+<tr><td>半期</td><td>復旧演習</td><td>クリーンルームへの復元と DB 整合性テストの実行</td></tr>
+<tr><td>年次</td><td>ペネトレーションテスト・脆弱性診断</td><td>第三者による実施</td></tr>
+<tr><td>年次</td><td>サイジングの見直し</td><td>実測値をもとに VM 台数・予約購入の量を調整</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s15">
+<h2>15. デプロイメント設計</h2>
+
+<h3>15-1. 環境の分離</h3>
+<table>
+<thead><tr><th style="width:16%">環境</th><th style="width:22%">構成</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>本番</td><td>本書の構成</td><td>3,000名の業務</td></tr>
+<tr><td>検証</td><td>SQL 1 台・AVD 2 台の縮退構成</td><td>受入テスト、パッチ検証、イメージ検証。本番データの写しは匿名化して使用</td></tr>
+<tr><td>開発</td><td>SQL 1 台・AVD 1 台</td><td>アプリ改修。デモデータ（<code>DbSetup --demo</code>）を使用</td></tr>
+<tr><td>バックアップ</td><td>別サブスクリプション</td><td>コンテナーと不変ストレージのみ。本番管理者の権限が及ばない</td></tr>
+</tbody>
+</table>
+<p class="small">検証・開発環境の費用は本試算に含めていません（本番の約 15〜20% が目安）。</p>
+
+<h3>15-2. 基盤のデプロイ（IaC）</h3>
+<ul>
+<li><strong>Bicep ＋ Azure DevOps / GitHub Actions</strong> で構成をコード化します。手作業での構築は再現性がなく、ランサムウェア被災時の再構築にも耐えられません。</li>
+<li>Azure Verified Modules（Microsoft 提供の検証済みモジュール）をベースに、ランディングゾーンの考え方（管理グループ・ポリシー・サブスクリプション分離）を適用します。</li>
+<li>Azure Policy で「パブリック IP の禁止」「暗号化の必須」「承認済み VM SKU のみ」などを強制し、逸脱を作れないようにします。</li>
+</ul>
+
+<h3>15-3. アプリのデプロイ（ゴールデンイメージ方式）</h3>
+<table>
+<thead><tr><th style="width:8%">手順</th><th style="width:26%">作業</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>ビルド</td><td><code>dotnet publish</code> で自己完結型として発行。<code>dotnet test</code>（単体＋DB整合性）を CI で実行し、全緑を必須とする</td></tr>
+<tr><td>2</td><td>イメージ作成</td><td>Azure VM Image Builder で、Windows 11 マルチセッション ＋ 最新パッチ ＋ FSLogix ＋ アプリ ＋ 監視エージェントを焼き込む</td></tr>
+<tr><td>3</td><td>配置</td><td>Azure Compute Gallery へ登録し、可用性ゾーン間で複製する</td></tr>
+<tr><td>4</td><td>検証</td><td>検証環境のホストプールへ先に展開し、受入テストを実施</td></tr>
+<tr><td>5</td><td>本番展開</td><td>新イメージでホストを追加し、旧ホストをドレインモードにして順次入れ替える。<strong>利用者の作業を止めない</strong></td></tr>
+<tr><td>6</td><td>切り戻し</td><td>不具合時は旧イメージのホストへドレインを戻すだけ。切り戻し時間は数分</td></tr>
+</tbody>
+</table>
+<div class="note blue"><strong>現行の install.cmd との関係。</strong>現行は端末ごとに <code>install.cmd</code> でインストールする方式ですが、AVD 構成ではこれを実行するのはイメージ作成時の 1 回だけになります。3,000台への配布・バージョン差異・アンインストールといった問題自体が発生しません。データベースの初期化（<code>setup-database.cmd</code> / <code>DbSetup</code>）は移行時の 1 回のみで、以後のスキーマ変更は差分スクリプトによる適用に切り替える必要があります。</div>
+
+<h3>15-4. データベースの変更管理</h3>
+<ul>
+<li>現行は <code>01_schema.sql</code> によるフルスキーマ作成のみです。本番稼働後は<strong>差分（マイグレーション）スクリプト</strong>の仕組みが必要になります（適用済みバージョンを記録する表を追加するなど）。</li>
+<li>スキーマ変更は必ず「バックアップ取得 → 検証環境で適用 → 本番の保守時間帯に適用 → DB 整合性テスト」の順で行います。</li>
+<li>設計書 39-1 の「承認ルート・申請種別の画面からの編集ができない（マスタを直接更新する）」という制約は、3,000名規模では運用負荷になります。直接更新の手順と承認フローを運用ルールとして定めるか、画面からの編集機能を追加するかの判断が必要です。</li>
+</ul>
+</section>
+
+<section id="s16">
+<h2>16. アプリケーション側に必要な改修</h2>
+<p>インフラ側だけでは解決せず、アプリの修正が必要な項目です。</p>
+<table>
+<thead><tr><th style="width:6%">#</th><th style="width:26%">項目</th><th style="width:10%">重要度</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Entra ID サインインの実テナント検証</td><td>必須</td><td>設計書 20-2 で未検証と明記。必須要件のため最優先で確認する</td></tr>
+<tr><td>2</td><td>マルチセッション対応</td><td>必須</td><td>ログ・一時ファイル・作業フォルダの出力先を利用者ごとに分離する</td></tr>
+<tr><td>3</td><td>接続文字列の変更</td><td>必須</td><td>分散ネットワーク名（DNN）を指定し、<code>MultiSubnetFailover=True</code> と <code>Encrypt=True</code> を付与</td></tr>
+<tr><td>4</td><td>接続の再試行ロジック</td><td>必須</td><td>可用性グループのフェールオーバー中（1〜2 分）に発生する一時的なエラーを再試行で吸収する。ADO.NET の生実装のため、明示的な実装が要る</td></tr>
+<tr><td>5</td><td>証憑保管先のパス変更</td><td>必須</td><td>UNC パスまたはマウントしたドライブへ変更。設計書 17-2 の「ロックできないフォルダ」の判定がネットワークパスで正しく働くかの確認も必要</td></tr>
+<tr><td>6</td><td>EDI 実行方式の集約</td><td>推奨</td><td>アプリ内の定期実行を無効化し、EdiRunner に一本化する</td></tr>
+<tr><td>7</td><td>監査ログの外部転送</td><td>推奨</td><td>Sentinel へ取り込むための出力（Syslog／API／DB からの定期抽出）</td></tr>
+<tr><td>8</td><td>大量データ時の画面性能</td><td>推奨</td><td>年間 90 万行の仕訳明細に対し、一覧画面のページングとインデックスの見直し</td></tr>
+<tr><td>9</td><td>DB マイグレーション機構</td><td>推奨</td><td>差分スクリプトの適用管理</td></tr>
+<tr><td>10</td><td>承認ルート・申請種別の画面編集</td><td>任意</td><td>3,000名規模では直接更新の運用負荷が高い（設計書 39-1）</td></tr>
+<tr><td>11</td><td>帳票 PDF 出力</td><td>任意</td><td>発注書・請求書の PDF 出力が未実装（設計書 39-1）。外部送付が発生する規模では必要になる可能性が高い</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s17">
+<h2>17. 移行計画</h2>
+<table>
+<thead><tr><th style="width:10%">段階</th><th style="width:16%">期間の目安</th><th style="width:28%">内容</th><th>完了の条件</th></tr></thead>
+<tbody>
+<tr><td>0. 事前検証</td><td>2〜4 週</td><td>Entra ID 実テナントでのサインイン、Azure Files の ACL 挙動、AVD 上でのアプリ動作</td><td>3 つとも成立を確認。不成立なら代替案（WAM／ファイルサーバー VM）へ設計変更</td></tr>
+<tr><td>1. 基盤構築</td><td>6〜8 週</td><td>ランディングゾーン、ネットワーク、AD、SQL 可用性グループ、AVD、セキュリティ、バックアップ</td><td>IaC で再現可能な状態。Defender のセキュアスコアが目標値以上</td></tr>
+<tr><td>2. アプリ移行</td><td>4〜6 週</td><td>16 章の改修、イメージ作成、データ移行（<code>DbSetup</code> ＋ 既存データの投入）</td><td><code>dotnet test</code> 全緑、検証環境での受入テスト完了</td></tr>
+<tr><td>3. パイロット</td><td>4 週</td><td>1 部門 50〜100名で先行運用。月次締めを 1 回通す</td><td>性能・操作性・運用手順の問題を洗い出し、対処済み</td></tr>
+<tr><td>4. 段階展開</td><td>8〜12 週</td><td>部門単位で展開。経理部門は月次締めの端境で切り替える</td><td>全部門で 1 か月の安定稼働</td></tr>
+<tr><td>5. 定常運用</td><td>—</td><td>14 章の運用作業へ移行</td><td>初回の復旧演習を完了</td></tr>
+</tbody>
+</table>
+<p class="small">合計の目安は 6〜9 か月です。期間は体制と既存環境（AD・M365・ネットワーク）の整備状況で変わります。会計システムの性質上、<strong>期首または月初での切り替え</strong>が前提になります（設計書 10 章の月次締め・決算確定の単位に合わせる必要があるため）。</p>
+</section>
+
+<section id="s18">
+<h2>18. 年間費用シミュレーション</h2>
+
+<h3>18-1. 試算の前提</h3>
+<table>
+<thead><tr><th style="width:24%">項目</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>価格の出典</td><td>Azure 小売価格 API（<code>prices.azure.com</code>）から取得した JPY 建て従量課金価格。<strong>2026年9月時点・Japan East</strong>。税抜</td></tr>
+<tr><td>割引</td><td>企業契約（EA / MCA）の割引は<strong>考慮していない</strong>。実際はこれより下がるのが通例</td></tr>
+<tr><td>予約購入</td><td>常時稼働が確実な部分（AVD ベース 8 台、SQL 2 台の計算費）に<strong>3年予約</strong>を適用。それ以外は従量課金</td></tr>
+<tr><td>Azure Hybrid Benefit</td><td><strong>適用しない前提</strong>で算出（既存ライセンスの有無が不明なため）。適用できる場合の削減額は 18-4 に記載</td></tr>
+<tr><td>Windows 11 マルチセッションの課金</td><td>セッションホストの VM 料金は Windows ライセンスを含まない基本料金（D8as_v5：¥71.3754/時）で算出。Windows 11 Enterprise マルチセッションの利用権は M365 E3 以上に含まれるという前提による。<strong>この扱いは契約内容の確認が必要</strong></td></tr>
+<tr><td>Microsoft 365 ライセンス</td><td>全社に M365 E3 以上が既に導入済みと想定し、AVD 利用権・Windows 11 マルチセッション・Entra ID P1 の費用は<strong>本試算に含めない</strong>（既存費用のため）</td></tr>
+<tr><td>含まないもの</td><td>構築・改修・移行の人件費、運用保守委託費、ExpressRoute の工事費、検証・開発環境（本番の 15〜20% が目安）</td></tr>
+</tbody>
+</table>
+
+<h3>18-2. 費用項目別の内訳</h3>
+<table>
+<thead><tr><th style="width:24%">項目</th><th style="width:24%">内訳</th><th style="width:10%">単位</th><th class="n" style="width:10%">数量</th><th class="n" style="width:12%">単価(円)</th><th class="n" style="width:12%">年額(円)</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="6">A. AVD （クライアント実行基盤）</td></tr>
+<tr><td>セッションホスト 計算（3年予約/8台）</td><td>D8as_v5 8台 予約（3年）</td><td>台／年</td><td class="n">8</td><td class="n">246,999.1067</td><td class="n">1,975,993</td></tr>
+<tr><td>セッションホスト 計算（従量・自動スケール）</td><td>D8as_v5 基本料金（Windows課金なし）</td><td>VM時間／年</td><td class="n">46,848</td><td class="n">71.3754</td><td class="n">3,343,795</td></tr>
+<tr><td>OSディスク</td><td>Ephemeral OS Disk 採用のため無償</td><td>式</td><td class="n">1</td><td class="n">0</td><td class="n">0</td></tr>
+<tr><td colspan="6" class="nt">※ Managed P10×50台なら +2,167,070円／年</td></tr>
+<tr><td>FSLogix プロファイル領域</td><td>Azure Files Provisioned v2 SSD LRS 3TiB</td><td>GiB時間／年</td><td class="n">26,910,720</td><td class="n">0.0317</td><td class="n">853,070</td></tr>
+<tr><td>同 プロビジョニングIOPS・スループット追加</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">120,000</td><td class="n">120,000</td></tr>
+<tr><td>インターネット送信（RDP）</td><td>平均350セッション×11h×22日×45MB/h</td><td>GB／年</td><td class="n">43,466</td><td class="n">17.5252</td><td class="n">761,751</td></tr>
+<tr><td>AVD 管理プレーン</td><td>Microsoft管理、課金なし</td><td>式</td><td class="n">1</td><td class="n">0</td><td class="n">0</td></tr>
+<tr class="grp"><td colspan="6">B. データベース層</td></tr>
+<tr><td>SQL VM 計算（3年予約）</td><td>E8ds_v5 ×2 予約（3年）</td><td>台／年</td><td class="n">2</td><td class="n">369,144.44</td><td class="n">738,289</td></tr>
+<tr><td>Windows Server ライセンス</td><td>E8ds_v5 Windows差分 ¥58.6298/h ×2</td><td>VM時間／年</td><td class="n">17,520</td><td class="n">58.6298</td><td class="n">1,027,194</td></tr>
+<tr><td>SQL Server 2022 Standard ライセンス</td><td>8 vCPU ×2ノード （従量）</td><td>VM時間／年</td><td class="n">17,520</td><td class="n">127.456</td><td class="n">2,233,029</td></tr>
+<tr><td>データ・ログ・バックアップ用ディスク</td><td>Premium SSD v2 1,792GiB ×2ノード</td><td>GiB時間／年</td><td class="n">31,395,840</td><td class="n">0.021</td><td class="n">659,313</td></tr>
+<tr><td>同 追加IOPS・スループット</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">200,000</td><td class="n">200,000</td></tr>
+<tr><td>クラウド監視用ストレージ</td><td>AG クォーラム</td><td>式</td><td class="n">1</td><td class="n">5,000</td><td class="n">5,000</td></tr>
+<tr><td>AG リスナー</td><td>分散ネットワーク名（DNN）採用のため無償</td><td>式</td><td class="n">1</td><td class="n">0</td><td class="n">0</td></tr>
+<tr><td colspan="6" class="nt">※ Standard LB採用なら +約40,000円／年</td></tr>
+<tr class="grp"><td colspan="6">C. 業務・バッチ・BI</td></tr>
+<tr><td>ユーティリティVM ×2</td><td>D4as_v5 Windows （EdiRunner/運用/帳票）</td><td>VM時間／年</td><td class="n">17,520</td><td class="n">65.0026</td><td class="n">1,138,846</td></tr>
+<tr><td>同 ディスク</td><td>Premium SSD v2 256GiB ×2</td><td>GiB時間／年</td><td class="n">4,485,120</td><td class="n">0.021</td><td class="n">94,188</td></tr>
+<tr><td>ADドメインコントローラー ×2</td><td>D2as_v5 Windows</td><td>VM時間／年</td><td class="n">17,520</td><td class="n">32.5013</td><td class="n">569,423</td></tr>
+<tr><td>同 ディスク</td><td>Premium SSD v2 128GiB ×2</td><td>GiB時間／年</td><td class="n">2,242,560</td><td class="n">0.021</td><td class="n">47,094</td></tr>
+<tr><td>BI/分析用 SQL VM 計算</td><td>D8as_v5 Windows 12h×22日／月のみ稼働</td><td>VM時間／年</td><td class="n">3,168</td><td class="n">130.0051</td><td class="n">411,856</td></tr>
+<tr><td>BI/分析用 SQL Server Standard</td><td>8 vCPU （稼働時間のみ）</td><td>VM時間／年</td><td class="n">3,168</td><td class="n">127.456</td><td class="n">403,781</td></tr>
+<tr><td>BI/分析用 ディスク</td><td>Premium SSD v2 512GiB</td><td>GiB時間／年</td><td class="n">4,485,120</td><td class="n">0.021</td><td class="n">94,188</td></tr>
+<tr><td>証憑ファイル共有</td><td>Azure Files Provisioned v2 SSD LRS 1TiB</td><td>GiB時間／年</td><td class="n">8,970,240</td><td class="n">0.0317</td><td class="n">284,357</td></tr>
+<tr class="grp"><td colspan="6">D. ネットワーク</td></tr>
+<tr><td>Azure Firewall Premium 配置</td><td>IDPS/TLSインスペクション</td><td>時間／年</td><td class="n">8,760</td><td class="n">278.81</td><td class="n">2,442,376</td></tr>
+<tr><td>Azure Firewall Premium データ処理</td><td>15TB／年 想定</td><td>GB／年</td><td class="n">15,000</td><td class="n">2.5491</td><td class="n">38,236</td></tr>
+<tr><td>Azure Bastion Standard</td><td>特権アクセス経路</td><td>時間／年</td><td class="n">8,760</td><td class="n">46.2028</td><td class="n">404,737</td></tr>
+<tr><td>ExpressRoute 回線（Standard Metered 1Gbps）</td><td>Azure側課金</td><td>月／年</td><td class="n">12</td><td class="n">86,829.4</td><td class="n">1,041,953</td></tr>
+<tr><td>ExpressRoute ゲートウェイ ErGw2AZ</td><td>ゾーン冗長</td><td>時間／年</td><td class="n">8,760</td><td class="n">100.6902</td><td class="n">882,046</td></tr>
+<tr><td>ExpressRoute 通信事業者回線費用</td><td>想定 25万円／月 （別途キャリア見積）</td><td>月／年</td><td class="n">12</td><td class="n">250,000</td><td class="n">3,000,000</td></tr>
+<tr><td>バックアップ S2S VPN （VpnGw2AZ）</td><td>ER障害時の代替経路</td><td>時間／年</td><td class="n">8,760</td><td class="n">88.4226</td><td class="n">774,582</td></tr>
+<tr><td>パブリックIP ×4</td><td>Standard 静的</td><td>時間／年</td><td class="n">35,040</td><td class="n">0.7966</td><td class="n">27,913</td></tr>
+<tr><td>プライベートエンドポイント/Private DNS</td><td>10エンドポイント 想定</td><td>式</td><td class="n">1</td><td class="n">150,000</td><td class="n">150,000</td></tr>
+<tr><td>可用性ゾーン間データ転送</td><td>3TB／月 想定</td><td>GB／年</td><td class="n">36,000</td><td class="n">1.5932</td><td class="n">57,355</td></tr>
+<tr class="grp"><td colspan="6">E. バックアップ・DR</td></tr>
+<tr><td>Azure Backup SQL保護インスタンス ×2</td><td>ログ15分ごと・差分日次・フル週次</td><td>インスタンス月</td><td class="n">24</td><td class="n">5,775.35</td><td class="n">138,608</td></tr>
+<tr><td>Azure Backup VM保護インスタンス ×7</td><td>SQL2・DC2・Util2・BI1</td><td>インスタンス月</td><td class="n">84</td><td class="n">1,593.2</td><td class="n">133,829</td></tr>
+<tr><td>Azure Backup Files保護インスタンス ×2</td><td>証憑・プロファイル</td><td>インスタンス月</td><td class="n">24</td><td class="n">796.6</td><td class="n">19,118</td></tr>
+<tr><td>バックアップストレージ（DB） GRS</td><td>想定 6TB</td><td>GB月</td><td class="n">73,728</td><td class="n">7.1375</td><td class="n">526,234</td></tr>
+<tr><td>バックアップストレージ（VM） GRS</td><td>想定 4TB</td><td>GB月</td><td class="n">49,152</td><td class="n">7.1375</td><td class="n">350,822</td></tr>
+<tr><td>バックアップストレージ（Files） GRS</td><td>想定 3TB</td><td>GB月</td><td class="n">36,864</td><td class="n">17.5571</td><td class="n">647,225</td></tr>
+<tr><td>長期保管 Blob 不変ストレージ（Archive GRS）</td><td>別サブスクリプション/WORM 7年</td><td>GB月</td><td class="n">206,436</td><td class="n">0.8603</td><td class="n">177,597</td></tr>
+<tr><td>同 書込/読出オペレーション</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">30,000</td><td class="n">30,000</td></tr>
+<tr><td>Azure Site Recovery （Japan West）</td><td>7VM レプリケーション</td><td>インスタンス月</td><td class="n">84</td><td class="n">3,983</td><td class="n">334,572</td></tr>
+<tr><td>ASR レプリカディスク（Japan West）</td><td>想定 1.8TiB</td><td>式</td><td class="n">1</td><td class="n">400,000</td><td class="n">400,000</td></tr>
+<tr><td>オフライン退避 （Data Box/テープ） 四半期</td><td>完全エアギャップ 想定</td><td>式</td><td class="n">1</td><td class="n">600,000</td><td class="n">600,000</td></tr>
+<tr><td>復旧演習（クリーンルーム）用一時環境</td><td>年2回 想定</td><td>式</td><td class="n">1</td><td class="n">300,000</td><td class="n">300,000</td></tr>
+<tr class="grp"><td colspan="6">F. セキュリティ</td></tr>
+<tr><td>Defender for Servers P2</td><td>常時7台 + AVD平均13.3台</td><td>ノード時間／年</td><td class="n">178,248</td><td class="n">2.1827</td><td class="n">389,062</td></tr>
+<tr><td>Defender for SQL （マシン上のSQL）</td><td>3台</td><td>ノード月</td><td class="n">36</td><td class="n">2,389.8</td><td class="n">86,033</td></tr>
+<tr><td>Defender for Storage</td><td>ストレージアカウント5</td><td>ノード時間／年</td><td class="n">43,800</td><td class="n">2.1349</td><td class="n">93,509</td></tr>
+<tr><td>Defender for Storage マルウェアスキャン</td><td>証憑 48GB／年</td><td>GB／年</td><td class="n">48</td><td class="n">23.898</td><td class="n">1,147</td></tr>
+<tr><td>Defender for Key Vault</td><td>2 コンテナー</td><td>ノード時間／年</td><td class="n">17,520</td><td class="n">0.0542</td><td class="n">950</td></tr>
+<tr><td>Defender for Resource Manager・DNS</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">50,000</td><td class="n">50,000</td></tr>
+<tr><td>Microsoft Sentinel 分析ログ</td><td>8GB／日 （統合料金）</td><td>GB／年</td><td class="n">2,920</td><td class="n">994.1568</td><td class="n">2,902,938</td></tr>
+<tr><td>Sentinel データレイク 取込</td><td>20GB／日</td><td>GB／年</td><td class="n">7,300</td><td class="n">11.5507</td><td class="n">84,320</td></tr>
+<tr><td>Sentinel データレイク 保管</td><td>平均3.65TB</td><td>GB月</td><td class="n">43,800</td><td class="n">3.983</td><td class="n">174,455</td></tr>
+<tr><td>Azure Key Vault Premium （HSMキー）</td><td>TDE/BitLocker用 5キー</td><td>キー月</td><td class="n">60</td><td class="n">159.32</td><td class="n">9,559</td></tr>
+<tr><td>Key Vault 操作</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">20,000</td><td class="n">20,000</td></tr>
+<tr><td>Microsoft Entra ID P2 （特権100名分）</td><td>PIM/Identity Protection。一般3,000名はE3付属P1</td><td>ユーザー月</td><td class="n">1,200</td><td class="n">1,349</td><td class="n">1,618,800</td></tr>
+<tr><td>Azure Policy / Defender CSPM 基本</td><td>無償</td><td>式</td><td class="n">1</td><td class="n">0</td><td class="n">0</td></tr>
+<tr class="grp"><td colspan="6">G. 運用</td></tr>
+<tr><td>Azure Update Manager</td><td>Azure VM は無償</td><td>式</td><td class="n">1</td><td class="n">0</td><td class="n">0</td></tr>
+<tr><td>Azure Automation （自動起動停止など）</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">30,000</td><td class="n">30,000</td></tr>
+<tr><td>Azure Monitor アラート/メトリック</td><td>想定</td><td>式</td><td class="n">1</td><td class="n">80,000</td><td class="n">80,000</td></tr>
+</tbody>
+</table>
+
+<h3>18-3. 区分別のサマリ</h3>
+<table>
+<thead><tr><th style="width:40%">区分</th><th class="n" style="width:20%">年額（円）</th><th class="n" style="width:20%">月額（円）</th><th class="n" style="width:20%">構成比</th></tr></thead>
+<tbody>
+<tr><td>A. AVD （クライアント実行基盤）</td><td class="n">7,054,608</td><td class="n">587,884</td><td class="n">21.4%</td></tr>
+<tr><td>B. データベース層</td><td class="n">4,862,825</td><td class="n">405,235</td><td class="n">14.7%</td></tr>
+<tr><td>C. 業務・バッチ・BI</td><td class="n">3,043,731</td><td class="n">253,644</td><td class="n">9.2%</td></tr>
+<tr><td>D. ネットワーク</td><td class="n">8,819,198</td><td class="n">734,933</td><td class="n">26.7%</td></tr>
+<tr><td>E. バックアップ・DR</td><td class="n">3,658,005</td><td class="n">304,834</td><td class="n">11.1%</td></tr>
+<tr><td>F. セキュリティ</td><td class="n">5,430,773</td><td class="n">452,564</td><td class="n">16.5%</td></tr>
+<tr><td>G. 運用</td><td class="n">110,000</td><td class="n">9,167</td><td class="n">0.3%</td></tr>
+<tr class="tot"><td>合計</td><td class="n">32,979,139</td><td class="n">2,748,262</td><td class="n">100.0%</td></tr>
+</tbody>
+</table>
+
+<div class="kpi">
+<div><b>約 3,300 万円</b><span>年間総額（税抜・割引前）</span></div>
+<div><b>約 275 万円</b><span>月額換算</span></div>
+<div><b>約 916 円</b><span>1利用者あたり月額</span></div>
+<div><b>約 3,664 円</b><span>ピーク時 1セッションあたり月額</span></div>
+</div>
+
+<h3>18-4. 感度分析</h3>
+<p>試算は前提の置き方で動きます。主な変動要因と、その場合の年間総額です。</p>
+<table>
+<thead><tr><th style="width:34%">シナリオ</th><th class="n" style="width:16%">年間総額</th><th class="n" style="width:14%">差額</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>基準（本書の構成）</td><td class="n">32,979,000</td><td class="n">—</td><td>上記のとおり</td></tr>
+<tr><td>Azure Hybrid Benefit を適用</td><td class="n">28,359,000</td><td class="n">-4,620,000</td><td>既存の Windows Server（SA 付き）と SQL Server（SA 付き）ライセンスを持ち込む場合。<strong>最も効果が大きい削減策</strong></td></tr>
+<tr><td>Sentinel を全社 SIEM に相乗り（1/3 負担）</td><td class="n">30,871,000</td><td class="n">-2,108,000</td><td>既に全社 SIEM がある場合、本システム分の按分負担で済む</td></tr>
+<tr><td>ピーク同時接続が 40%（1,200セッション）</td><td class="n">36,710,000</td><td class="n">+3,731,000</td><td>想定より利用が集中した場合。AVD 台数の増加分</td></tr>
+<tr><td>Azure Firewall を Standard に変更</td><td class="n">32,282,000</td><td class="n">-697,000</td><td>IDPS と TLS 検査を諦める。セキュリティ要件との兼ね合いで判断</td></tr>
+<tr><td>SQL を Enterprise に変更</td><td class="n">40,230,000</td><td class="n">+7,251,000</td><td>読み取り可能なセカンダリや複数 DB の可用性グループが必要になった場合</td></tr>
+<tr><td>ExpressRoute を使わず VPN のみ</td><td class="n">28,055,000</td><td class="n">-4,924,000</td><td>AVD 接続はインターネット経由のため業務は成立する。オンプレ連携の帯域と安定性が下がる</td></tr>
+<tr><td>予約購入をしない（すべて従量）</td><td class="n">37,210,000</td><td class="n">+4,230,000</td><td>3年予約は AVD ベースと SQL で合計約 423 万円の削減効果</td></tr>
+</tbody>
+</table>
+<p class="small">最も効くのは Azure Hybrid Benefit（-462 万円）と ExpressRoute の要否（-492 万円）です。この 2 つを両方適用すると年間 <strong>約 2,344 万円</strong>（1利用者あたり月額 651 円）まで下がります。逆に上振れ要因はピーク同時接続の想定で、実測が取れるまでは幅を持って見ておく必要があります。</p>
+
+<h3>18-5. 主要な費用ドライバー</h3>
+<table>
+<thead><tr><th style="width:26%">ドライバー</th><th style="width:16%">年額への影響</th><th>コントロールの方法</th></tr></thead>
+<tbody>
+<tr><td>同時接続セッション数</td><td>大（同時接続 10ポイントで約 ±250 万円）</td><td>自動スケールのしきい値と 1 台あたりの収容数。実測後に 1 台 20 セッションまで詰められれば台数を 2 割削減できる</td></tr>
+<tr><td>Windows / SQL ライセンス</td><td>大（462万円）</td><td>Azure Hybrid Benefit の適用可否。既存ライセンス資産の棚卸しが先決</td></tr>
+<tr><td>ExpressRoute</td><td>大（492万円）</td><td>回線速度と冗長構成。既存の ExpressRoute があれば相乗り可能</td></tr>
+<tr><td>Sentinel のログ量</td><td>中（316万円）</td><td>分析ログと補助ログの振り分け。高頻度・低価値なログは補助ログ（データレイク）へ回す</td></tr>
+<tr><td>Azure Firewall Premium</td><td>中（248万円）</td><td>Standard への変更、または既存のハブとの共用</td></tr>
+<tr><td>バックアップ保管量</td><td>中（170万円）</td><td>保持期間の設計。長期分は Archive 層へ</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="s19">
+<h2>19. 代替案との費用比較</h2>
+<table>
+<thead><tr><th style="width:22%">案</th><th class="n" style="width:16%">年間費用</th><th class="n" style="width:14%">1人月額</th><th>評価</th></tr></thead>
+<tbody>
+<tr><td><strong>案A：AVD RemoteApp（採用）</strong></td><td class="n">32,979,000</td><td class="n">916</td><td>体感速度・配布運用・端末へのデータ残存のすべてで要件を満たす</td></tr>
+<tr><td>案B：既存 PC へ配布＋ExpressRoute</td><td class="n">約 27,670,000</td><td class="n">769</td><td>安いが、支社・在宅での体感劣化、3,000台の配布管理、端末へのデータ残存が残る。ランサムウェア対策の要件と相反する</td></tr>
+<tr><td>案A' ＋ Azure Hybrid Benefit</td><td class="n">28,359,000</td><td class="n">788</td><td>既存ライセンスがあれば案 B とほぼ同額で案 A の利点が得られる</td></tr>
+<tr><td>案D：データベースを PaaS 化（SQL Managed Instance）</td><td class="n">試算せず</td><td class="n">—</td><td>本システムは ORM を使わない生 ADO.NET のため互換性は高く、パッチ・バックアップ・可用性の運用負荷が下がる。ただし本書は「IaaS の調査」という依頼のため試算対象外とした。運用要員が限られる場合は検討に値する</td></tr>
+</tbody>
+</table>
+<p class="small">案 B の内訳は、基準構成から AVD 関連費用（約 705 万円）と AVD 分の Defender for Servers（約 26 万円）を除き、3,000台のクライアントが常時接続することによる ExpressRoute の帯域増強分として約 200 万円を加えたものです。ここには 3,000台への配布・バージョン管理にかかる人件費は含まれていません。</p>
+<p class="small">案 D について補足すると、SQL Managed Instance は「常時稼働のインスタンス費用」が発生する一方で、可用性グループの構築・パッチ適用・バックアップ設定という運用作業が不要になります。IaaS と PaaS のどちらが安いかはインスタンスサイズと運用体制次第で逆転するため、本気で比較するなら実測データを取ってから判断すべき論点です。</p>
+</section>
+
+<section id="s20">
+<h2>20. 未確認事項とリスク</h2>
+<p>本書は実機検証を伴わない机上設計です。以下は<strong>確認できていない事項</strong>であり、断定できません。</p>
+<table>
+<thead><tr><th style="width:6%">#</th><th style="width:26%">事項</th><th style="width:12%">影響</th><th>内容と対処</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Entra ID の実テナントでのサインイン</td><td>大</td><td>設計書 20-2 で未検証と明記されており、必須要件そのもの。AVD のリモートセッション内で MSAL のパブリッククライアント（既定ブラウザーによるループバック リダイレクト）が期待どおり動作するかを含め、最優先で確認が必要</td></tr>
+<tr><td>2</td><td>Azure Files における拒否 ACL の挙動</td><td>大</td><td>設計書 17-2 の ACL 設定（Delete / WriteData / ChangePermissions / TakeOwnership の拒否）がローカルディスクと同一に振る舞うかは未確認。不成立ならファイルサーバー VM 構成へ（約 +90 万円/年）</td></tr>
+<tr><td>3</td><td>1 セッションホストあたりの収容数</td><td>大</td><td>16 セッション／台は保守的な想定値であり、実測していない。負荷試験で確定させる必要がある。費用への影響が最も大きい変数</td></tr>
+<tr><td>4</td><td>ピーク同時接続 25%（750セッション）</td><td>大</td><td>一般的な想定値であり、当該企業の実態は不明。パイロット運用の実測で補正する</td></tr>
+<tr><td>5</td><td>マルチセッション環境でのアプリ動作</td><td>中</td><td>同一 OS 上での複数起動を実際に試していない。ログ・一時ファイルの競合以外にも問題が出る可能性がある</td></tr>
+<tr><td>6</td><td>Azure Backup の SQL 保護インスタンス課金の単位</td><td>中</td><td>価格 API から取得した ¥5,775.35/インスタンス/月 を使用したが、データ量（500GB 単位）による段階課金の可能性がある。実際の請求単位は Microsoft への確認が必要</td></tr>
+<tr><td>7</td><td>Sentinel のログ量（8GB + 20GB/日）</td><td>中</td><td>環境規模からの推定値。実際は収集対象の設定次第で数倍動く</td></tr>
+<tr><td>8</td><td>ExpressRoute の通信事業者側費用</td><td>中</td><td>月 25 万円と置いたが、事業者・拠点・冗長構成で幅がある。個別見積りが必須</td></tr>
+<tr><td>9</td><td>企業契約による割引率</td><td>中</td><td>本試算は小売価格。EA / MCA の割引率は契約規模により異なるため反映していない</td></tr>
+<tr><td>10</td><td>既存の M365 / Entra ID ライセンス状況</td><td>中</td><td>M365 E3 以上が全社導入済みと想定している。未導入なら AVD 利用権として別途費用が発生する</td></tr>
+<tr><td>11</td><td>電子帳簿保存法への適合</td><td>中</td><td>設計書 39-1 で未検証と明記。インフラ側で WORM 保管は用意するが、検索要件・訂正削除履歴の要件を満たすかの判断は本書の範囲外</td></tr>
+<tr><td>12</td><td>ドライブリダイレクト制限下での証憑添付</td><td>小</td><td>利用者が自分の PC のファイルを添付する経路を運用として決める必要がある</td></tr>
+<tr><td>13</td><td>Azure Firewall の課金体系</td><td>中</td><td>配置料金（¥278.81/時）とデータ処理料金（¥2.5491/GB）で算出したが、価格 API には「キャパシティユニット」の課金メーターも存在する。実際の請求構成は Microsoft への確認が必要</td></tr>
+<tr><td>14</td><td>Azure サービスの仕様変更</td><td>小</td><td>価格・機能とも変更されうる。特に Sentinel の課金体系は近年変更が続いている</td></tr>
+</tbody>
+</table>
+<div class="note red"><strong>この設計を進める前に確認すべき 3 点。</strong>
+①Entra ID の実テナント疎通（必須要件が未検証のため）、
+②Azure Files での ACL 挙動（証憑管理の根幹のため）、
+③1 台あたりの収容セッション数（費用の最大変動要因のため）。
+この 3 つは <strong>2〜4 週間の事前検証（移行計画の段階 0）</strong>で決着させることを前提に、本書の後続工程を組んでいます。</div>
+</section>
+
+<footer>ワークフロー型基幹システム Azure IaaS 設計書 ／ 2026年9月　—　本書の金額は Azure 小売価格 API（JPY・Japan East・2026年9月時点）に基づく想定値であり、実際の請求額を保証するものではありません。</footer>
+</div>
+</body>
+</html>
